@@ -2128,5 +2128,89 @@
     "feature": "ent-users-groups",
     "toSql": "ALTER USER minion WITH PASSWORD 'null'",
     "skipAutocomplete": "password values are free text; NULL/TRUE/FALSE are deliberately not suggested there"
+  },
+  {
+    "query": "ALTER TABLE raced COMPACT BASE PARTITION LIST '2020-01-01'",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/delta/DeltaCompactionRequestTest.java:109",
+    "feature": "ent-cold-storage",
+    "toSql": "ALTER TABLE raced COMPACT BASE PARTITION LIST '2020-01-01'"
+  },
+  {
+    "query": "ALTER TABLE partial COMPACT BASE PARTITION LIST '2020-01-01', '2020-01-02'",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/delta/DeltaCompactionRequestTest.java:139",
+    "feature": "ent-cold-storage",
+    "toSql": "ALTER TABLE partial COMPACT BASE PARTITION LIST '2020-01-01', '2020-01-02'"
+  },
+  {
+    "query": "ALTER TABLE partial COMPACT CANCEL",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/delta/DeltaCompactionRequestTest.java:141",
+    "feature": "ent-cold-storage",
+    "toSql": "ALTER TABLE partial COMPACT CANCEL"
+  },
+  {
+    "query": "ALTER TABLE stopped COMPACT PARTITION LIST '2020-01-01'",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/delta/DeltaCompactionRequestTest.java:212",
+    "feature": "ent-cold-storage",
+    "toSql": "ALTER TABLE stopped COMPACT PARTITION LIST '2020-01-01'"
+  },
+  {
+    "query": "ALTER TABLE demoted COMPACT RESIDUAL PARTITION LIST '2020-01-01'",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/delta/DeltaCompactionRequestTest.java:237",
+    "feature": "ent-cold-storage",
+    "toSql": "ALTER TABLE demoted COMPACT RESIDUAL PARTITION LIST '2020-01-01'"
+  },
+  {
+    "query": "ALTER TABLE residual COMPACT RESIDUAL PARTITION LIST '2020-01-01'",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/delta/DeltaMaintenanceTest.java:77",
+    "feature": "ent-cold-storage",
+    "toSql": "ALTER TABLE residual COMPACT RESIDUAL PARTITION LIST '2020-01-01'"
+  },
+  {
+    "query": "ALTER TABLE residual COMPACT RESIDUAL PARTITION WHERE ts < '2020-01-02'",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/delta/DeltaMaintenanceTest.java:85",
+    "feature": "ent-cold-storage",
+    "toSql": "ALTER TABLE residual COMPACT RESIDUAL PARTITION WHERE ts < '2020-01-02'"
+  },
+  {
+    "query": "ALTER TABLE selected COMPACT PARTITION LIST '2020-01-01', '2020-01-02'",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/delta/BaseCompactionTest.java:693",
+    "feature": "ent-cold-storage",
+    "toSql": "ALTER TABLE selected COMPACT PARTITION LIST '2020-01-01', '2020-01-02'"
+  },
+  {
+    "query": "SELECT table_name, partition_name, kind, origin, status, error FROM cold_storage_compactions()",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/delta/DeltaCompactionRequestTest.java:77",
+    "feature": "ent-cold-storage",
+    "toSql": "SELECT table_name, partition_name, kind, origin, status, error FROM cold_storage_compactions()"
+  },
+  {
+    "query": "SELECT count() FROM cold_storage_compactions() WHERE since > '2020-01-01'",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/delta/DeltaCompactionRequestTest.java:426",
+    "feature": "ent-cold-storage",
+    "toSql": "SELECT count() FROM cold_storage_compactions() WHERE since > '2020-01-01'"
+  },
+  {
+    "query": "SELECT owner_id, kind, origin, pinned_bases FROM cold_storage_pin_owners()",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/cold/storage/ColdStoragePinAdminTest.java:85",
+    "feature": "ent-cold-storage",
+    "toSql": "SELECT owner_id, kind, origin, pinned_bases FROM cold_storage_pin_owners()"
+  },
+  {
+    "query": "SELECT count() FROM cold_storage_pin_owners() WHERE registered_at > '2000-01-01'",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/cold/storage/ColdStoragePinAdminTest.java:89",
+    "feature": "ent-cold-storage",
+    "toSql": "SELECT count() FROM cold_storage_pin_owners() WHERE registered_at > '2000-01-01'"
+  },
+  {
+    "query": "SELECT * FROM cold_storage_pins()",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/cold/storage/ColdStoragePinAdminTest.java:181",
+    "feature": "ent-cold-storage",
+    "toSql": "SELECT * FROM cold_storage_pins()"
+  },
+  {
+    "query": "SELECT cold_storage_release_pins('an-owner')",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/cold/storage/ColdStoragePinAdminTest.java:204",
+    "feature": "ent-cold-storage",
+    "toSql": "SELECT cold_storage_release_pins('an-owner')"
   }
 ]

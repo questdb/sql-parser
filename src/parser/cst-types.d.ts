@@ -1682,6 +1682,7 @@ export type AlterTableActionCstChildren = {
   Squash?: IToken[];
   Partitions?: IToken[];
   alterTableForceAction?: AlterTableForceActionCstNode[];
+  alterTableCompactAction?: AlterTableCompactActionCstNode[];
   Param?: IToken[];
   tableParam?: (TableParamCstNode)[];
   Ttl?: IToken[];
@@ -1759,6 +1760,24 @@ export type AlterTableForceActionCstChildren = {
   Parquet?: IToken[];
   Column?: IToken[];
   identifier?: IdentifierCstNode[];
+};
+
+export interface AlterTableCompactActionCstNode extends CstNode {
+  name: "alterTableCompactAction";
+  children: AlterTableCompactActionCstChildren;
+}
+
+export type AlterTableCompactActionCstChildren = {
+  Compact: IToken[];
+  Cancel?: IToken[];
+  Base?: IToken[];
+  Residual?: IToken[];
+  Partition?: IToken[];
+  List?: IToken[];
+  StringLiteral?: (IToken)[];
+  Comma?: IToken[];
+  Where?: IToken[];
+  expression?: ExpressionCstNode[];
 };
 
 export interface ConvertPartitionTargetCstNode extends CstNode {
@@ -2956,13 +2975,13 @@ export type PrimaryExpressionCstChildren = {
   castExpression?: CastExpressionCstNode[];
   caseExpression?: CaseExpressionCstNode[];
   timestampWithTimeZoneLiteral?: TimestampWithTimeZoneLiteralCstNode[];
-  doublePrecisionLiteral?: DoublePrecisionLiteralCstNode[];
   arrayLiteral?: ArrayLiteralCstNode[];
   functionCall?: FunctionCallCstNode[];
   literal?: LiteralCstNode[];
   VariableReference?: IToken[];
   BindVariable?: IToken[];
   identifierExpression?: IdentifierExpressionCstNode[];
+  doublePrecisionLiteral?: DoublePrecisionLiteralCstNode[];
   LParen?: IToken[];
   selectStatement?: SelectStatementCstNode[];
   expression?: (ExpressionCstNode)[];
@@ -3557,6 +3576,7 @@ export interface ICstNodeVisitor<IN, OUT> extends ICstVisitor<IN, OUT> {
   addColumnItem(children: AddColumnItemCstChildren, param?: IN): OUT;
   alterColumnTypeIndex(children: AlterColumnTypeIndexCstChildren, param?: IN): OUT;
   alterTableForceAction(children: AlterTableForceActionCstChildren, param?: IN): OUT;
+  alterTableCompactAction(children: AlterTableCompactActionCstChildren, param?: IN): OUT;
   convertPartitionTarget(children: ConvertPartitionTargetCstChildren, param?: IN): OUT;
   alterMaterializedViewStatement(children: AlterMaterializedViewStatementCstChildren, param?: IN): OUT;
   suspendWalWith(children: SuspendWalWithCstChildren, param?: IN): OUT;

@@ -95,6 +95,20 @@ describe("QuestDB Lexer", () => {
     ])
   })
 
+  it("should tokenize cold storage compaction keywords", () => {
+    const result = tokenize("COMPACT BASE RESIDUAL PARTITION LIST CANCEL")
+
+    expect(result.errors).toHaveLength(0)
+    expect(result.tokens.map((token) => token.tokenType.name)).toEqual([
+      "Compact",
+      "Base",
+      "Residual",
+      "Partition",
+      "List",
+      "Cancel",
+    ])
+  })
+
   it("should skip whitespace and comments", () => {
     const result = tokenize(`
       -- This is a comment

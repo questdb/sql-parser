@@ -1056,6 +1056,23 @@ function alterTableToSql(stmt: AST.AlterTableStatement): string {
         parts.push(action.partitions.map((p) => escapeString(p)).join(", "))
       }
       break
+    case "compactPartition":
+      parts.push("COMPACT")
+      if (action.mode) {
+        parts.push(action.mode.toUpperCase())
+      }
+      parts.push("PARTITION")
+      if (action.partitions && action.partitions.length > 0) {
+        parts.push("LIST")
+        parts.push(action.partitions.map((p) => escapeString(p)).join(", "))
+      } else if (action.where) {
+        parts.push("WHERE")
+        parts.push(expressionToSql(action.where))
+      }
+      break
+    case "compactCancel":
+      parts.push("COMPACT CANCEL")
+      break
     case "setParam":
       parts.push("SET PARAM")
       parts.push(

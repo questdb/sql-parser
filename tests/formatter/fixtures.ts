@@ -93,6 +93,20 @@ export const fixtures: Fixture[] = [
     ].join("\n"),
   },
   {
+    name: "ALTER TABLE COMPACT starts a line",
+    input:
+      "ALTER TABLE trades COMPACT BASE PARTITION WHERE timestamp < '2026-03-01'",
+    expected: [
+      "ALTER TABLE trades",
+      "COMPACT BASE PARTITION WHERE timestamp < '2026-03-01'",
+    ].join("\n"),
+  },
+  {
+    name: "ALTER TABLE COMPACT CANCEL starts a line",
+    input: "ALTER TABLE trades COMPACT CANCEL",
+    expected: ["ALTER TABLE trades", "COMPACT CANCEL"].join("\n"),
+  },
+  {
     name: "ALTER TABLE DROP STORAGE POLICY starts a line",
     input: "ALTER TABLE t DROP STORAGE POLICY",
     expected: ["ALTER TABLE t", "DROP STORAGE POLICY"].join("\n"),

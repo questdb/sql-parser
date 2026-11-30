@@ -8030,6 +8030,82 @@ orders PIVOT (sum(amount) FOR status IN ('open'))`
     })
   })
 
+  describe("COMPACT (Enterprise cold storage) — parse & AST", () => {
+    it("COMPACT PARTITION LIST in the default mode", () => {
+      const r = parseToAst(
+        "ALTER TABLE trades COMPACT PARTITION LIST '2026-02-10', '2026-02-11'",
+      )
+      expect(r.errors).toHaveLength(0)
+      const s = r.ast[0] as AST.AlterTableStatement
+      expect(s.action).toEqual({
+        actionType: "compactPartition",
+        partitions: ["2026-02-10", "2026-02-11"],
+      })
+    })
+    it("COMPACT BASE PARTITION LIST", () => {
+      const r = parseToAst(
+        "ALTER TABLE trades COMPACT BASE PARTITION LIST '2026-02-10'",
+      )
+      expect(r.errors).toHaveLength(0)
+      const s = r.ast[0] as AST.AlterTableStatement
+      expect(s.action).toEqual({
+        actionType: "compactPartition",
+        mode: "base",
+        partitions: ["2026-02-10"],
+      })
+    })
+    it("COMPACT RESIDUAL PARTITION WHERE", () => {
+      const r = parseToAst(
+        "ALTER TABLE trades COMPACT RESIDUAL PARTITION WHERE timestamp < '2026-03-01'",
+      )
+      expect(r.errors).toHaveLength(0)
+      const action = (r.ast[0] as AST.AlterTableStatement)
+        .action as AST.CompactPartitionAction
+      expect(action.actionType).toBe("compactPartition")
+      expect(action.mode).toBe("residual")
+      expect(action.partitions).toBeUndefined()
+      expect(action.where).toMatchObject({ type: "binary", operator: "<" })
+    })
+    it("COMPACT CANCEL", () => {
+      const r = parseToAst("ALTER TABLE trades COMPACT CANCEL")
+      expect(r.errors).toHaveLength(0)
+      const s = r.ast[0] as AST.AlterTableStatement
+      expect(s.action).toEqual({ actionType: "compactCancel" })
+    })
+    it("keeps COMPACT, BASE and RESIDUAL usable as names", () => {
+      const r = parseToAst(
+        "ALTER TABLE residual COMPACT RESIDUAL PARTITION LIST '2020-01-01'",
+      )
+      expect(r.errors).toHaveLength(0)
+      expect((r.ast[0] as AST.AlterTableStatement).action).toEqual({
+        actionType: "compactPartition",
+        mode: "residual",
+        partitions: ["2020-01-01"],
+      })
+      expect(
+        parseToAst("SELECT compact, base, residual FROM compact").errors,
+      ).toHaveLength(0)
+    })
+    it("rejects COMPACT BASE without PARTITION", () => {
+      expect(
+        parseToAst("ALTER TABLE t COMPACT BASE").errors.length,
+      ).toBeGreaterThan(0)
+    })
+    it("rejects COMPACT PARTITION without LIST or WHERE", () => {
+      expect(
+        parseToAst("ALTER TABLE t COMPACT PARTITION '2020-01-01'").errors
+          .length,
+      ).toBeGreaterThan(0)
+    })
+    it("rejects BASE and RESIDUAL together", () => {
+      expect(
+        parseToAst(
+          "ALTER TABLE t COMPACT BASE RESIDUAL PARTITION LIST '2020-01-01'",
+        ).errors.length,
+      ).toBeGreaterThan(0)
+    })
+  })
+
   describe("SHOW CREATE DATABASE — parse & AST", () => {
     it("bare", () => {
       const s = parseToAst("SHOW CREATE DATABASE").ast[0] as AST.ShowStatement
@@ -8385,6 +8461,26 @@ orders PIVOT (sum(amount) FOR status IN ('open'))`
       "alter table t force reindex parquet partition list '2024-01-01', '2024-01-02'",
       "alter table t force reindex parquet column b partition list '2024-01-02'",
       "alter table t force drop partition list '2024-01-01', '2024-01-02'",
+    ]
+    for (const query of queries) {
+      it(`round-trips: ${query.slice(0, 64)}`, () => {
+        const r = parseToAst(query)
+        expect(r.errors, JSON.stringify(r.errors)).toHaveLength(0)
+        const r2 = parseToAst(toSql(r.ast[0]))
+        expect(r2.errors).toHaveLength(0)
+        expect(r2.ast[0]).toEqual(r.ast[0])
+      })
+    }
+  })
+
+  describe("COMPACT (Enterprise cold storage) — round-trip", () => {
+    const queries = [
+      "alter table t compact partition list '2024-01-01'",
+      "alter table t compact base partition list '2024-01-01', '2024-01-02'",
+      "alter table t compact residual partition list '2024-01-02'",
+      "alter table t compact base partition where ts < '2024-03-01'",
+      "alter table t compact partition where ts in '2024-02'",
+      "alter table t compact cancel",
     ]
     for (const query of queries) {
       it(`round-trips: ${query.slice(0, 64)}`, () => {

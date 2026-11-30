@@ -179,6 +179,34 @@ describe("createAutocompleteProvider", () => {
         },
       ])
     })
+
+    it("walks through ALTER TABLE COMPACT", () => {
+      assertSuggestionsWalkthrough(provider, [
+        { typed: "ALTER TABLE trades ", expects: ["COMPACT"] },
+        {
+          typed: "ALTER TABLE trades COMPACT ",
+          expects: ["CANCEL", "BASE", "RESIDUAL", "PARTITION"],
+        },
+        {
+          typed: "ALTER TABLE trades COMPACT BASE ",
+          expects: ["PARTITION"],
+          rejects: ["CANCEL", "RESIDUAL"],
+        },
+        {
+          typed: "ALTER TABLE trades COMPACT RESIDUAL ",
+          expects: ["PARTITION"],
+          rejects: ["BASE", "CANCEL"],
+        },
+        {
+          typed: "ALTER TABLE trades COMPACT PARTITION ",
+          expects: ["LIST", "WHERE"],
+        },
+        {
+          typed: "ALTER TABLE trades COMPACT PARTITION WHERE ",
+          expects: ["timestamp"],
+        },
+      ])
+    })
   })
 
   describe("column suggestions", () => {
