@@ -297,6 +297,10 @@ export const IDENTIFIER_KEYWORD_NAMES = new globalThis.Set([
   "Suspend",
   "Resume",
   "Release",
+  // ALTER TABLE ... COMPACT [BASE | RESIDUAL] (Enterprise); not reserved on
+  // the server, which has tables named `residual` in its own tests.
+  "Compact",
+  "Residual",
   // COPY/export parameters
   "Parquet",
   "ParquetVersion",
@@ -606,6 +610,7 @@ export const Cast = getToken("Cast")
 export const Checkpoint = getToken("Checkpoint")
 export const Column = getToken("Column")
 export const Columns = getToken("Columns")
+export const Compact = getToken("Compact")
 export const Compile = getToken("Compile")
 export const Complete = getToken("Complete")
 export const CompressionCodec = getToken("CompressionCodec")
@@ -743,6 +748,7 @@ export const Remove = getToken("Remove")
 export const Rename = getToken("Rename")
 export const Repair = getToken("Repair")
 export const Replace = getToken("Replace")
+export const Residual = getToken("Residual")
 export const Rest = getToken("Rest")
 export const Respect = getToken("Respect")
 export const Resume = getToken("Resume")

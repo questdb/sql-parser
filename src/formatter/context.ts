@@ -17,6 +17,8 @@ const selectStarters: ReadonlySet<string> = new Set([
   "Declare",
   "Identifier",
   "QuotedIdentifier",
+  "Compact",
+  "Residual",
   "LParen",
 ])
 

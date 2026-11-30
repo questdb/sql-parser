@@ -593,6 +593,8 @@ export type AlterTableAction =
   | SquashPartitionsAction
   | ForceDropPartitionAction
   | ForceReindexParquetAction
+  | CompactPartitionAction
+  | CompactCancelAction
   | SetParamAction
   | SetTtlAction
   | SetTableFormatAction
@@ -684,6 +686,20 @@ export interface ForceReindexParquetAction {
   actionType: "forceReindexParquet"
   column?: string
   partitions?: string[]
+}
+
+/** Enterprise: COMPACT [BASE | RESIDUAL] PARTITION { LIST ... | WHERE ... } */
+export interface CompactPartitionAction {
+  actionType: "compactPartition"
+  /** Omitted for the default mode, which does both */
+  mode?: "base" | "residual"
+  partitions?: string[]
+  where?: Expression
+}
+
+/** Enterprise: COMPACT CANCEL */
+export interface CompactCancelAction {
+  actionType: "compactCancel"
 }
 
 export interface SetParamAction {

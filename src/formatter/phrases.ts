@@ -1,4 +1,4 @@
-import { StatementKind } from "./context"
+import { isSignificant, StatementKind } from "./context"
 import { StreamToken } from "./lexer"
 
 export type PhraseRole = "clause" | "join" | "setOp" | "action"
@@ -153,7 +153,11 @@ export const clausePhrases: Record<StatementKind, Phrase[]> = {
     ...clause(["Create", "Live", "View"]),
     ...createOptionPhrases,
   ],
-  alterTable: [...clause(["Alter", "Table"]), ...alterActionPhrases],
+  alterTable: [
+    ...clause(["Alter", "Table"]),
+    ...alterActionPhrases,
+    ...action(["Compact"]),
+  ],
   alterMaterializedView: [
     ...clause(["Alter", "Materialized", "View"]),
     ...alterActionPhrases,
@@ -171,6 +175,31 @@ export const continuesPhrase = (current: Phrase | null, next: Phrase) =>
   current !== null &&
   (continuations[phraseKey(current)]?.has(phraseKey(next)) ?? false)
 
+const isAlterTableActionStart = (tokens: StreamToken[], start: number) => {
+  const nextSignificant = (from: number) => {
+    while (from < start && !isSignificant(tokens[from])) from++
+    return from
+  }
+  let alter = nextSignificant(0)
+  if (tokens[alter]?.tokenName === "Explain") {
+    alter = nextSignificant(alter + 1)
+  }
+  const table = nextSignificant(alter + 1)
+  if (
+    tokens[alter]?.tokenName !== "Alter" ||
+    tokens[table]?.tokenName !== "Table"
+  ) {
+    return false
+  }
+  let target = nextSignificant(table + 1)
+  let actionStart = nextSignificant(target + 1)
+  while (actionStart < start && tokens[actionStart].tokenName === "Dot") {
+    target = nextSignificant(actionStart + 1)
+    actionStart = nextSignificant(target + 1)
+  }
+  return actionStart === start
+}
+
 const matchSingle = (
   tokens: StreamToken[],
   start: number,
@@ -181,6 +210,12 @@ const matchSingle = (
     while (index < tokens.length && tokens[index].kind === "whitespace") index++
     if (index >= tokens.length || tokens[index].tokenName !== name) return null
     index++
+  }
+  if (
+    phrase.names[0] === "Compact" &&
+    !isAlterTableActionStart(tokens, start)
+  ) {
+    return null
   }
   return { phrase, endIndex: index }
 }

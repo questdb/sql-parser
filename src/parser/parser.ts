@@ -422,6 +422,9 @@ import {
   Policy,
   Local,
   Remote,
+  // ALTER TABLE ... COMPACT tokens (Enterprise cold storage)
+  Compact,
+  Residual,
   IdentifierKeyword,
 } from "./lexer"
 
@@ -3602,6 +3605,8 @@ class QuestDBParser extends CstParser {
       },
       // FORCE (DROP PARTITION LIST ... | REINDEX PARQUET ...)
       { ALT: () => this.SUBRULE(this.alterTableForceAction) },
+      // COMPACT (CANCEL | [BASE | RESIDUAL] PARTITION ...)
+      { ALT: () => this.SUBRULE(this.alterTableCompactAction) },
       // SET (PARAM ... | TTL ... | TYPE WAL ... | STORAGE POLICY ...)
       {
         ALT: () => {
@@ -3807,6 +3812,54 @@ class QuestDBParser extends CstParser {
           })
         },
       },
+    ])
+  })
+
+  // COMPACT [BASE | RESIDUAL] PARTITION { LIST '<p>' [, ...] | WHERE <expr> }
+  // COMPACT CANCEL
+  // Enterprise cold storage (EntSqlCompilerImpl.compileCompactPartition)
+  private alterTableCompactAction = this.RULE("alterTableCompactAction", () => {
+    this.CONSUME(Compact)
+    this.OR([
+      { ALT: () => this.CONSUME(Cancel) },
+      {
+        ALT: () => {
+          this.OPTION(() => {
+            this.OR1([
+              { ALT: () => this.CONSUME(Base) },
+              { ALT: () => this.CONSUME(Residual) },
+            ])
+          })
+          this.CONSUME(Partition)
+          this.OR2([
+            {
+              ALT: () => {
+                this.CONSUME(List)
+                this.SUBRULE(this.compactPartitionName)
+                this.MANY(() => {
+                  this.CONSUME(Comma)
+                  this.SUBRULE1(this.compactPartitionName)
+                })
+              },
+            },
+            {
+              ALT: () => {
+                this.CONSUME(Where)
+                this.SUBRULE(this.expression)
+              },
+            },
+          ])
+        },
+      },
+    ])
+  })
+
+  private compactPartitionName = this.RULE("compactPartitionName", () => {
+    // The server unquotes the name before validation and accepts bare years.
+    this.OR([
+      { ALT: () => this.CONSUME(StringLiteral) },
+      { ALT: () => this.CONSUME(QuotedIdentifier) },
+      { ALT: () => this.CONSUME(NumberLiteral) },
     ])
   })
 

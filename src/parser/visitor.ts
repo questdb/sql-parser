@@ -20,6 +20,8 @@ import type {
   AlterServiceAccountStatementCstChildren,
   AlterStatementCstChildren,
   AlterTableActionCstChildren,
+  AlterTableCompactActionCstChildren,
+  CompactPartitionNameCstChildren,
   AlterTableForceActionCstChildren,
   AlterTableStatementCstChildren,
   AlterUserActionCstChildren,
@@ -2897,10 +2899,47 @@ class QuestDBVisitor extends BaseVisitor {
     return result
   }
 
+  alterTableCompactAction(
+    ctx: AlterTableCompactActionCstChildren,
+  ): AST.CompactPartitionAction | AST.CompactCancelAction {
+    if (ctx.Cancel) {
+      return { actionType: "compactCancel" }
+    }
+    const result: AST.CompactPartitionAction = {
+      actionType: "compactPartition",
+    }
+    if (ctx.Base) {
+      result.mode = "base"
+    } else if (ctx.Residual) {
+      result.mode = "residual"
+    }
+    if (ctx.compactPartitionName) {
+      result.partitions = ctx.compactPartitionName.map(
+        (name) => this.visit(name) as string,
+      )
+    }
+    if (ctx.Where && ctx.expression) {
+      result.where = this.visit(ctx.expression) as AST.Expression
+    }
+    return result
+  }
+
+  compactPartitionName(ctx: CompactPartitionNameCstChildren): string {
+    if (ctx.StringLiteral) return unquoteSingle(ctx.StringLiteral[0].image)
+    if (ctx.QuotedIdentifier) {
+      return unquoteIdentifier(ctx.QuotedIdentifier[0].image)
+    }
+    return ctx.NumberLiteral![0].image
+  }
+
   alterTableAction(ctx: AlterTableActionCstChildren): AST.AlterTableAction {
     // FORCE DROP PARTITION / FORCE REINDEX PARQUET
     if (ctx.alterTableForceAction) {
       return this.visit(ctx.alterTableForceAction) as AST.AlterTableAction
+    }
+    // COMPACT CANCEL / COMPACT [BASE | RESIDUAL] PARTITION
+    if (ctx.alterTableCompactAction) {
+      return this.visit(ctx.alterTableCompactAction) as AST.AlterTableAction
     }
     // SET STORAGE POLICY(...) — must come before generic SET branches below
     if (ctx.Set && ctx.storagePolicy) {

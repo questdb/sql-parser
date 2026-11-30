@@ -33,6 +33,9 @@ describe("function lists", () => {
       "information_schema.character_sets",
       "information_schema.questdb_columns",
       "backup_status",
+      "cold_storage_compactions",
+      "cold_storage_pin_owners",
+      "cold_storage_pins",
       "table_cold_partitions",
       "tick_calendars",
       "files",
@@ -55,10 +58,13 @@ describe("function lists", () => {
       "node_role",
       "reload_tick_calendars",
       "glob",
+      "cold_storage_release_pins",
     ]) {
       expect(scalarFunctions).toContain(f)
     }
     expect(scalarFunctions).not.toContain("files")
+    expect(scalarFunctions).not.toContain("cold_storage_pins")
+    expect(tableValuedFunctions).not.toContain("cold_storage_release_pins")
   })
 
   it("autocomplete", () => {
@@ -66,6 +72,19 @@ describe("function lists", () => {
     expect(functionsAt("SELECT from_b")).toContain("from_base64")
     expect(functionsAt("SELECT fil")).not.toContain("files")
     expect(functionsAt("SELECT * FROM storage_p")).toContain("storage_policies")
+    expect(functionsAt("SELECT * FROM cold_storage_")).toEqual(
+      expect.arrayContaining([
+        "cold_storage_compactions",
+        "cold_storage_pin_owners",
+        "cold_storage_pins",
+      ]),
+    )
+    expect(functionsAt("SELECT * FROM cold_storage_")).not.toContain(
+      "cold_storage_release_pins",
+    )
+    expect(functionsAt("SELECT cold_storage_rel")).toContain(
+      "cold_storage_release_pins",
+    )
   })
 
   it.each([

@@ -7999,5 +7999,47 @@
   },
   {
     "query": "ALTER TABLE trades FORCE REINDEX PARQUET COLUMN symbol PARTITION LIST '2026-03-01', '2026-03-02'"
+  },
+  {
+    "query": "ALTER TABLE trades COMPACT PARTITION LIST '2026-02-10'"
+  },
+  {
+    "query": "ALTER TABLE trades COMPACT RESIDUAL PARTITION LIST '2026-02-10', '2026-02-11'"
+  },
+  {
+    "query": "ALTER TABLE trades COMPACT BASE PARTITION WHERE timestamp < '2026-03-01'"
+  },
+  {
+    "query": "ALTER TABLE trades COMPACT CANCEL"
+  },
+  {
+    "query": "ALTER TABLE trades COMPACT BASE PARTITION LIST '2026-02-10'"
+  },
+  {
+    "query": "SELECT * FROM cold_storage_compactions() WHERE table_name = 'trades'"
+  },
+  {
+    "query": "SELECT * FROM cold_storage_compactions()"
+  },
+  {
+    "query": "SELECT * FROM cold_storage_compactions() WHERE status = 'failed'"
+  },
+  {
+    "query": "SELECT table_name, partition_name, kind, origin, since, error\nFROM cold_storage_compactions()\nWHERE status = 'failed'"
+  },
+  {
+    "query": "SELECT * FROM cold_storage_pin_owners()"
+  },
+  {
+    "query": "SELECT * FROM cold_storage_pins('trades')"
+  },
+  {
+    "query": "SELECT cold_storage_release_pins('<owner_id>')"
+  },
+  {
+    "query": "SELECT timestamp, seq_txn, partition_path\nFROM table_cold_partitions('trades')\nWHERE state = 'active'"
+  },
+  {
+    "query": "SELECT name, readOnly, isRemotelyServed\nFROM table_partitions('trades')\nWHERE isRemotelyServed AND readOnly = false"
   }
 ]

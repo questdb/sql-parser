@@ -93,6 +93,34 @@ export const fixtures: Fixture[] = [
     ].join("\n"),
   },
   {
+    name: "ALTER TABLE COMPACT starts a line",
+    input:
+      "ALTER TABLE trades COMPACT BASE PARTITION WHERE timestamp < '2026-03-01'",
+    expected: [
+      "ALTER TABLE trades",
+      "COMPACT BASE PARTITION WHERE timestamp < '2026-03-01'",
+    ].join("\n"),
+  },
+  {
+    name: "ALTER TABLE COMPACT CANCEL starts a line",
+    input: "ALTER TABLE trades COMPACT CANCEL",
+    expected: ["ALTER TABLE trades", "COMPACT CANCEL"].join("\n"),
+  },
+  {
+    name: "COMPACT stays inline as a table or column name",
+    input: "ALTER TABLE compact ADD COLUMN compact INT",
+    expected: ["ALTER TABLE compact", "ADD COLUMN compact INT"].join("\n"),
+  },
+  {
+    name: "only the COMPACT action starts a line",
+    input:
+      "ALTER TABLE metrics.compact /* target */ COMPACT PARTITION WHERE compact < now()",
+    expected: [
+      "ALTER TABLE metrics.compact /* target */",
+      "COMPACT PARTITION WHERE compact < now()",
+    ].join("\n"),
+  },
+  {
     name: "ALTER TABLE DROP STORAGE POLICY starts a line",
     input: "ALTER TABLE t DROP STORAGE POLICY",
     expected: ["ALTER TABLE t", "DROP STORAGE POLICY"].join("\n"),
@@ -551,6 +579,16 @@ export const fixtures: Fixture[] = [
     name: "implicit SELECT",
     input: "trades WHERE symbol = 'BTC-USD'",
     expected: ["trades", "WHERE symbol = 'BTC-USD'"].join("\n"),
+  },
+  {
+    name: "implicit SELECT from a table named compact",
+    input: "compact WHERE ts > 0 ORDER BY ts",
+    expected: ["compact", "WHERE ts > 0", "ORDER BY ts"].join("\n"),
+  },
+  {
+    name: "implicit SELECT from a table named residual",
+    input: "residual WHERE ts > 0 ORDER BY ts",
+    expected: ["residual", "WHERE ts > 0", "ORDER BY ts"].join("\n"),
   },
   {
     name: "DECLARE with one variable stays inline",
