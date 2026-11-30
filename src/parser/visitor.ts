@@ -21,6 +21,7 @@ import type {
   AlterStatementCstChildren,
   AlterTableActionCstChildren,
   AlterTableCompactActionCstChildren,
+  CompactPartitionNameCstChildren,
   AlterTableForceActionCstChildren,
   AlterTableStatementCstChildren,
   AlterUserActionCstChildren,
@@ -2912,15 +2913,23 @@ class QuestDBVisitor extends BaseVisitor {
     } else if (ctx.Residual) {
       result.mode = "residual"
     }
-    if (ctx.StringLiteral) {
-      result.partitions = ctx.StringLiteral.map((s: IToken) =>
-        unquoteSingle(s.image),
+    if (ctx.compactPartitionName) {
+      result.partitions = ctx.compactPartitionName.map(
+        (name) => this.visit(name) as string,
       )
     }
     if (ctx.Where && ctx.expression) {
       result.where = this.visit(ctx.expression) as AST.Expression
     }
     return result
+  }
+
+  compactPartitionName(ctx: CompactPartitionNameCstChildren): string {
+    if (ctx.StringLiteral) return unquoteSingle(ctx.StringLiteral[0].image)
+    if (ctx.QuotedIdentifier) {
+      return unquoteIdentifier(ctx.QuotedIdentifier[0].image)
+    }
+    return ctx.NumberLiteral![0].image
   }
 
   alterTableAction(ctx: AlterTableActionCstChildren): AST.AlterTableAction {

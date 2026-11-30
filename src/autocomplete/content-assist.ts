@@ -72,6 +72,8 @@ export interface ContentAssistResult {
   nextTokenTypes: TokenType[]
   /** Tables/aliases found in the query (for column suggestions) */
   tablesInScope: TableRef[]
+  /** Target table of a COMPACT PARTITION WHERE predicate, if applicable. */
+  compactFilterTable?: string
   /** Columns from CTEs, keyed by CTE name (lowercase) */
   cteColumns: Record<string, { name: string; type: string }[]>
   /** The tokens before the cursor */
@@ -1350,7 +1352,9 @@ function computeSuggestions(tokens: IToken[]): ComputeResult {
   const objectColumnRuleStack = suggestions.find(
     (s) =>
       s.nextTokenType.name === "IdentifierKeyword" &&
-      (s.ruleStack.includes("keyColumn") || isExpiryPredicatePath(s.ruleStack)),
+      (s.ruleStack.includes("keyColumn") ||
+        s.ruleStack.includes("alterTableCompactAction") ||
+        isExpiryPredicatePath(s.ruleStack)),
   )?.ruleStack
 
   return {
@@ -1520,7 +1524,7 @@ function queryOutputScope(
 }
 
 /**
- * Scope for DEDUP keys and EXPIRE ROWS KEEP / WHEN columns. These name a
+ * Scope for DEDUP keys, EXPIRE ROWS KEEP / WHEN columns, and COMPACT filters. These name a
  * column of the table or view being defined or altered (the server resolves
  * them against the new table's columns / the query's output metadata):
  *  - CREATE TABLE (cols ...): the column definitions of the statement;
@@ -1528,6 +1532,7 @@ function queryOutputScope(
  *    output (see queryOutput);
  *  - ALTER MATERIALIZED VIEW: the named target, even with an unfinished policy;
  *  - ALTER TABLE: the target, already in scope.
+ *  - COMPACT PARTITION WHERE: only the target's designated timestamp.
  * Returns undefined when the default scope applies.
  */
 function objectColumnScope(
@@ -1538,8 +1543,27 @@ function objectColumnScope(
   | {
       tables: TableRef[]
       columns: Record<string, { name: string; type: string }[]>
+      compactFilterTable?: string
     }
   | undefined {
+  if (ruleStack.includes("alterTableCompactAction")) {
+    const table = statementTokens.findIndex(
+      (token, i) =>
+        token.tokenType.name === "Table" &&
+        statementTokens[i - 1]?.tokenType.name === "Alter",
+    )
+    if (table < 0) return undefined
+    let target = table + 1
+    while (statementTokens[target + 1]?.tokenType.name === "Dot") target += 2
+    const token = statementTokens[target]
+    if (!token) return undefined
+    const name =
+      token.tokenType.name === "StringLiteral"
+        ? token.image.slice(1, -1)
+        : namePart(token)
+    return { tables: [{ table: name }], columns: {}, compactFilterTable: name }
+  }
+
   // The query after AS: `AS ( query )` or an unparenthesized query that ends
   // before the clause the slot belongs to.
   const queryAfter = (as: number, stopAt: string): IToken[] => {
@@ -1867,8 +1891,9 @@ export function getContentAssist(
     }
   }
 
-  // DEDUP keys and retention expressions bind against the object being
-  // defined or altered, rather than the defining SELECT's source tables.
+  // DEDUP keys, retention expressions, and COMPACT predicates bind against
+  // the object being defined or altered.
+  let compactFilterTable: string | undefined
   if (objectColumnRuleStack) {
     let start = 0
     for (let j = 0; j < tokensForAssist.length; j++) {
@@ -1882,10 +1907,15 @@ export function getContentAssist(
     if (scope) {
       tablesInScope.splice(0, tablesInScope.length, ...scope.tables)
       Object.assign(cteColumns, scope.columns)
-      // Policy expressions can suggest functions, but table names and the
-      // synthetic output scope are not operands. Nested SELECT paths retain
-      // their ordinary table suggestions.
-      if (isExpiryPredicatePath(objectColumnRuleStack)) suggestTables = false
+      compactFilterTable = scope.compactFilterTable
+      // These predicates can suggest functions, but table names and the
+      // synthetic output scope are not operands.
+      if (
+        compactFilterTable !== undefined ||
+        isExpiryPredicatePath(objectColumnRuleStack)
+      ) {
+        suggestTables = false
+      }
     }
   }
 
@@ -1914,6 +1944,7 @@ export function getContentAssist(
   return {
     nextTokenTypes,
     tablesInScope,
+    compactFilterTable,
     cteColumns,
     tokensBefore: tokens,
     isMidWord,

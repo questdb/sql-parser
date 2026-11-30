@@ -188,6 +188,7 @@ export function createAutocompleteProvider(
       const {
         nextTokenTypes,
         tablesInScope,
+        compactFilterTable,
         cteColumns,
         tokensBefore,
         isMidWord,
@@ -205,13 +206,28 @@ export function createAutocompleteProvider(
       } = getContentAssist(query, cursorOffset)
 
       // Merge CTE columns into the schema so getColumnsInScope() can find them
-      const effectiveSchema =
+      let effectiveSchema =
         Object.keys(cteColumns).length > 0
           ? {
               ...normalizedSchema,
               columns: { ...normalizedSchema.columns, ...cteColumns },
             }
           : normalizedSchema
+      if (compactFilterTable !== undefined) {
+        const table = compactFilterTable.toLowerCase()
+        const timestamp = normalizedSchema.tables
+          .find((t) => t.name.toLowerCase() === table)
+          ?.designatedTimestamp?.toLowerCase()
+        const columns = normalizedSchema.columns[table] ?? []
+        effectiveSchema = {
+          ...normalizedSchema,
+          columns: {
+            [table]: columns.filter(
+              (col) => col.name.toLowerCase() === timestamp,
+            ),
+          },
+        }
+      }
 
       // When mid-word, the last token in tokensBefore is a partial word
       // the user is still typing. It may have been captured as a table name

@@ -3835,10 +3835,10 @@ class QuestDBParser extends CstParser {
             {
               ALT: () => {
                 this.CONSUME(List)
-                this.CONSUME(StringLiteral)
+                this.SUBRULE(this.compactPartitionName)
                 this.MANY(() => {
                   this.CONSUME(Comma)
-                  this.CONSUME1(StringLiteral)
+                  this.SUBRULE1(this.compactPartitionName)
                 })
               },
             },
@@ -3851,6 +3851,15 @@ class QuestDBParser extends CstParser {
           ])
         },
       },
+    ])
+  })
+
+  private compactPartitionName = this.RULE("compactPartitionName", () => {
+    // The server unquotes the name before validation and accepts bare years.
+    this.OR([
+      { ALT: () => this.CONSUME(StringLiteral) },
+      { ALT: () => this.CONSUME(QuotedIdentifier) },
+      { ALT: () => this.CONSUME(NumberLiteral) },
     ])
   })
 

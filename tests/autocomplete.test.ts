@@ -210,6 +210,24 @@ describe("createAutocompleteProvider", () => {
   })
 
   describe("column suggestions", () => {
+    it.each([
+      "ALTER TABLE trades COMPACT PARTITION WHERE ",
+      'SELECT * FROM orders; ALTER TABLE "TRADES" COMPACT BASE PARTITION WHERE ',
+      "ALTER TABLE trades COMPACT RESIDUAL PARTITION WHERE (timestamp < now() AND ",
+    ])("suggests only the designated timestamp in %s", (sql) => {
+      const columns = getSuggestionsOfKind(provider, sql, SuggestionKind.Column)
+      expect(columns.map((column) => column.label)).toEqual(["timestamp"])
+    })
+
+    it("omits columns in a COMPACT filter without a designated timestamp", () => {
+      const columns = getSuggestionsOfKind(
+        provider,
+        "ALTER TABLE orders COMPACT PARTITION WHERE ",
+        SuggestionKind.Column,
+      )
+      expect(columns).toHaveLength(0)
+    })
+
     it("suggests columns after SELECT (with FROM clause)", () => {
       const columns = getSuggestionsOfKind(
         provider,

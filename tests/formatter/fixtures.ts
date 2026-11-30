@@ -107,6 +107,20 @@ export const fixtures: Fixture[] = [
     expected: ["ALTER TABLE trades", "COMPACT CANCEL"].join("\n"),
   },
   {
+    name: "COMPACT stays inline as a table or column name",
+    input: "ALTER TABLE compact ADD COLUMN compact INT",
+    expected: ["ALTER TABLE compact", "ADD COLUMN compact INT"].join("\n"),
+  },
+  {
+    name: "only the COMPACT action starts a line",
+    input:
+      "ALTER TABLE metrics.compact /* target */ COMPACT PARTITION WHERE compact < now()",
+    expected: [
+      "ALTER TABLE metrics.compact /* target */",
+      "COMPACT PARTITION WHERE compact < now()",
+    ].join("\n"),
+  },
+  {
     name: "ALTER TABLE DROP STORAGE POLICY starts a line",
     input: "ALTER TABLE t DROP STORAGE POLICY",
     expected: ["ALTER TABLE t", "DROP STORAGE POLICY"].join("\n"),

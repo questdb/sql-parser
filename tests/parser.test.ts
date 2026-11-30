@@ -8054,6 +8054,20 @@ orders PIVOT (sum(amount) FOR status IN ('open'))`
         partitions: ["2026-02-10"],
       })
     })
+    it.each([
+      ["\"2026-02-10\", '2026-02-11'", ["2026-02-10", "2026-02-11"]],
+      ["2026, \"2025\", '2024', `2023`", ["2026", "2025", "2024", "2023"]],
+    ])("normalizes partition names in LIST %s", (list, partitions) => {
+      const r = parseToAst(`ALTER TABLE trades COMPACT PARTITION LIST ${list}`)
+      expect(r.errors).toHaveLength(0)
+      expect((r.ast[0] as AST.AlterTableStatement).action).toEqual({
+        actionType: "compactPartition",
+        partitions,
+      })
+      const roundTrip = parseToAst(toSql(r.ast[0]))
+      expect(roundTrip.errors).toHaveLength(0)
+      expect(roundTrip.ast).toEqual(r.ast)
+    })
     it("COMPACT RESIDUAL PARTITION WHERE", () => {
       const r = parseToAst(
         "ALTER TABLE trades COMPACT RESIDUAL PARTITION WHERE timestamp < '2026-03-01'",
