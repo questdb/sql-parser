@@ -581,6 +581,16 @@ export const fixtures: Fixture[] = [
     expected: ["trades", "WHERE symbol = 'BTC-USD'"].join("\n"),
   },
   {
+    name: "implicit SELECT from a table named compact",
+    input: "compact WHERE ts > 0 ORDER BY ts",
+    expected: ["compact", "WHERE ts > 0", "ORDER BY ts"].join("\n"),
+  },
+  {
+    name: "implicit SELECT from a table named residual",
+    input: "residual WHERE ts > 0 ORDER BY ts",
+    expected: ["residual", "WHERE ts > 0", "ORDER BY ts"].join("\n"),
+  },
+  {
     name: "DECLARE with one variable stays inline",
     input: "DECLARE OVERRIDABLE @x := 1 SELECT @x FROM t",
     expected: ["DECLARE OVERRIDABLE @x := 1", "SELECT @x", "FROM t"].join("\n"),
