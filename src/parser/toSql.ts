@@ -82,6 +82,8 @@ function statementToSql(stmt: AST.Statement): string {
       return pivotToSql(stmt)
     case "createMaterializedView":
       return createMaterializedViewToSql(stmt)
+    case "createRemoteTable":
+      return createRemoteTableToSql(stmt)
     case "alterMaterializedView":
       return alterMaterializedViewToSql(stmt)
     case "dropMaterializedView":
@@ -157,6 +159,8 @@ function statementToSql(stmt: AST.Statement): string {
       return copyToToSql(stmt)
     case "backup":
       return backupToSql(stmt)
+    case "restoreTable":
+      return restoreTableToSql(stmt)
     case "switch":
       return switchToSql(stmt)
     case "alterGroup":
@@ -814,7 +818,29 @@ function createTableToSql(stmt: AST.CreateTableStatement): string {
   if (stmt.ownedBy) {
     parts.push(`OWNED BY ${escapeIdentifier(stmt.ownedBy)}`)
   }
+  if (stmt.replicateTo) parts.push(replicateToSql(stmt.replicateTo))
 
+  return parts.join(" ")
+}
+
+// REPLICATE TO (a, b) | REPLICATE TO NONE
+function replicateToSql(destinations: string[]): string {
+  return `REPLICATE TO ${replicationDestinationsToSql(destinations)}`
+}
+
+function replicationDestinationsToSql(destinations: string[]): string {
+  return destinations.length === 0
+    ? "NONE"
+    : `(${destinations.map(escapeIdentifier).join(", ")})`
+}
+
+function createRemoteTableToSql(stmt: AST.CreateRemoteTableStatement): string {
+  const parts: string[] = ["CREATE REMOTE TABLE"]
+  if (stmt.ifNotExists) parts.push("IF NOT EXISTS")
+  parts.push(qualifiedNameToSql(stmt.table))
+  parts.push(`FROM ${escapeIdentifier(stmt.source)}`)
+  parts.push(`TABLE ${escapeString(stmt.sourceTable)}`)
+  if (stmt.storagePolicy) parts.push(storagePolicyToSql(stmt.storagePolicy))
   return parts.join(" ")
 }
 
@@ -1165,6 +1191,11 @@ function alterTableToSql(stmt: AST.AlterTableStatement): string {
       parts.push("SET")
       parts.push(storagePolicyToSql(action.policy))
       break
+    case "setReplication":
+      parts.push(
+        `SET REPLICATION TO ${replicationDestinationsToSql(action.destinations)}`,
+      )
+      break
     case "dropStoragePolicy":
       parts.push("DROP STORAGE POLICY")
       break
@@ -1408,6 +1439,7 @@ function createMaterializedViewToSql(
   if (stmt.expireRows) parts.push(expireRowsClauseToSql(stmt.expireRows))
   if (stmt.volume) parts.push(`IN VOLUME ${escapeIdentifier(stmt.volume)}`)
   if (stmt.ownedBy) parts.push(`OWNED BY ${escapeIdentifier(stmt.ownedBy)}`)
+  if (stmt.replicateTo) parts.push(replicateToSql(stmt.replicateTo))
   return parts.join(" ")
 }
 
@@ -1489,6 +1521,11 @@ function alterMaterializedViewToSql(
     case "setStoragePolicy":
       parts.push("SET")
       parts.push(storagePolicyToSql(action.policy))
+      break
+    case "setReplication":
+      parts.push(
+        `SET REPLICATION TO ${replicationDestinationsToSql(action.destinations)}`,
+      )
       break
     case "dropStoragePolicy":
       parts.push("DROP STORAGE POLICY")
@@ -1626,9 +1663,35 @@ function alterGroupToSql(stmt: AST.AlterGroupStatement): string {
 }
 
 function backupToSql(stmt: AST.BackupStatement): string {
-  if (stmt.action === "database") return "BACKUP DATABASE"
+  if (stmt.action === "database") {
+    return stmt.to ? "BACKUP DATABASE TO default" : "BACKUP DATABASE"
+  }
   if (stmt.action === "abort") return "BACKUP ABORT"
-  return `BACKUP TABLE ${qualifiedNameToSql(stmt.table!)}`
+  let s = `BACKUP TABLE ${(stmt.tables ?? []).map(qualifiedNameToSql).join(", ")}`
+  if (stmt.to) s += ` TO ${escapeIdentifier(stmt.to)}`
+  return s
+}
+
+function restoreTableToSql(stmt: AST.RestoreTableStatement): string {
+  const parts: string[] = [
+    `RESTORE TABLE ${restoreTableNameToSql(stmt.table)}`,
+    `FROM ${escapeIdentifier(stmt.from)}`,
+  ]
+  if (stmt.atTxn !== undefined) parts.push(`AT TXN ${stmt.atTxn}`)
+  else if (stmt.atTimestamp !== undefined)
+    parts.push(`AT ${escapeString(stmt.atTimestamp)}`)
+  parts.push(`AS ${qualifiedNameToSql(stmt.as)}`)
+  if (stmt.replicateTo) parts.push(replicateToSql(stmt.replicateTo))
+  return parts.join(" ")
+}
+
+// A table directory such as trades~3 must be quoted; the server takes it as a
+// string literal ('trades~3').
+function restoreTableNameToSql(name: AST.QualifiedName): string {
+  if (name.parts.length === 1 && name.parts[0].includes("~")) {
+    return escapeString(name.parts[0])
+  }
+  return qualifiedNameToSql(name)
 }
 
 function switchToSql(stmt: AST.SwitchStatement): string {

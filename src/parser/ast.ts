@@ -17,6 +17,7 @@ export type Statement =
   | UpdateStatement
   | CreateTableStatement
   | CreateMaterializedViewStatement
+  | CreateRemoteTableStatement
   | CreateLiveViewStatement
   | CreateUserStatement
   | CreateGroupStatement
@@ -62,6 +63,7 @@ export type Statement =
   | RefreshMaterializedViewStatement
   | PivotStatement
   | BackupStatement
+  | RestoreTableStatement
   | SwitchStatement
   | AlterGroupStatement
   | CompileViewStatement
@@ -194,6 +196,8 @@ export interface CreateTableStatement extends AstNode {
   withParams?: TableParam[]
   volume?: string
   ownedBy?: string
+  /** Enterprise REPLICATE TO: destination names, empty for REPLICATE TO NONE */
+  replicateTo?: string[]
   dedupKeys?: string[]
   /** DEDUP UPSERT | SKIP KEYS(...) mode; set whenever dedupKeys is */
   dedupMode?: DedupMode
@@ -287,7 +291,21 @@ export interface CreateMaterializedViewStatement extends AstNode {
   storagePolicy?: StoragePolicy
   volume?: string
   ownedBy?: string
+  /** Enterprise REPLICATE TO: destination names, empty for REPLICATE TO NONE */
+  replicateTo?: string[]
   expireRows?: ExpireRowsClause
+}
+
+/** Enterprise: CREATE REMOTE TABLE, a read-only table that follows a source table */
+export interface CreateRemoteTableStatement extends AstNode {
+  type: "createRemoteTable"
+  table: QualifiedName
+  ifNotExists?: boolean
+  /** The replication location the source table is in */
+  source: string
+  /** The source table's name or directory, as the string literal holds it */
+  sourceTable: string
+  storagePolicy?: StoragePolicy
 }
 
 // LIVE VIEWS (#6939)
@@ -434,6 +452,7 @@ export type AlterMaterializedViewAction =
   | AlterMaterializedViewDropStoragePolicy
   | AlterMaterializedViewEnableStoragePolicy
   | AlterMaterializedViewDisableStoragePolicy
+  | SetReplicationAction
 
 export interface AlterMaterializedViewAddIndex {
   actionType: "addIndex"
@@ -609,6 +628,7 @@ export type AlterTableAction =
   | DropStoragePolicyAction
   | EnableStoragePolicyAction
   | DisableStoragePolicyAction
+  | SetReplicationAction
 
 export interface AddColumnAction {
   actionType: "addColumn"
@@ -718,6 +738,13 @@ export interface SetTtlAction {
 export interface SetTableFormatAction {
   actionType: "setTableFormat"
   format: "parquet" | "native"
+}
+
+/** Enterprise: SET REPLICATION TO (...) | NONE, on a table or materialized view */
+export interface SetReplicationAction {
+  actionType: "setReplication"
+  /** Destination names, empty for NONE */
+  destinations: string[]
 }
 
 export interface SetStoragePolicyAction {
@@ -1083,7 +1110,26 @@ export interface RefreshMaterializedViewStatement extends AstNode {
 export interface BackupStatement extends AstNode {
   type: "backup"
   action: "database" | "table" | "abort"
-  table?: QualifiedName
+  /** The tables of BACKUP TABLE */
+  tables?: QualifiedName[]
+  /** BACKUP DATABASE TO default, or the location of BACKUP TABLE ... TO */
+  to?: string
+}
+
+/** Enterprise: RESTORE TABLE, an online restore of one table into a new one */
+export interface RestoreTableStatement extends AstNode {
+  type: "restoreTable"
+  /** The table's name, or its directory such as 'trades~3' */
+  table: QualifiedName
+  /** The replication location to restore from */
+  from: string
+  /** AT TXN n */
+  atTxn?: number
+  /** AT 'timestamp' */
+  atTimestamp?: string
+  as: QualifiedName
+  /** REPLICATE TO destination names, empty for REPLICATE TO NONE */
+  replicateTo?: string[]
 }
 
 // Enterprise role and cold-storage role switching.

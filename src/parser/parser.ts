@@ -226,6 +226,9 @@ import {
   Role,
   Status,
   Replica,
+  Replicate,
+  Replication,
+  Restore,
   Timeout,
   Expire,
   Cleanup,
@@ -769,6 +772,11 @@ class QuestDBParser extends CstParser {
         ALT: () => this.SUBRULE(this.pivotStatement),
       },
       { ALT: () => this.SUBRULE(this.backupStatement) },
+      {
+        // RESTORE alone stays the table of an implicit SELECT
+        GATE: () => this.LA(2).tokenType === Table,
+        ALT: () => this.SUBRULE(this.restoreTableStatement),
+      },
       { ALT: () => this.SUBRULE(this.switchStatement) },
       {
         GATE: () =>
@@ -2066,6 +2074,7 @@ class QuestDBParser extends CstParser {
     this.OR([
       { ALT: () => this.SUBRULE(this.createTableBody) },
       { ALT: () => this.SUBRULE(this.createMaterializedViewBody) },
+      { ALT: () => this.SUBRULE(this.createRemoteTableBody) },
       { ALT: () => this.SUBRULE(this.createLiveViewBody) },
       { ALT: () => this.SUBRULE(this.createViewBody) },
       { ALT: () => this.SUBRULE(this.createUserStatement) },
@@ -2306,12 +2315,76 @@ class QuestDBParser extends CstParser {
     // Optional FORMAT { PARQUET | NATIVE } (after DEDUP UPSERT|SKIP KEYS)
     this.SUBRULE2(this.optionalTableFormat)
 
-    // Optional OWNED BY
+    // Optional OWNED BY and REPLICATE TO, in either order (Enterprise
+    // EntSqlCompilerImpl.parseCreateTableTail)
+    this.SUBRULE(this.optionalReplicateTo)
     this.OPTION9(() => {
       this.CONSUME(Owned)
       this.CONSUME1(By)
       this.SUBRULE(this.stringOrIdentifier)
     })
+    this.SUBRULE1(this.optionalReplicateTo)
+  })
+
+  // CREATE REMOTE TABLE [IF NOT EXISTS] t FROM source TABLE 'sourceTable'
+  //   [STORAGE POLICY(...)] (Enterprise EntSqlCompilerImpl.createRemoteTable).
+  // The columns come from the source table, so the statement lists none.
+  private createRemoteTableBody = this.RULE("createRemoteTableBody", () => {
+    this.CONSUME(Remote)
+    this.CONSUME(Table)
+    this.OPTION(() => {
+      this.CONSUME(If)
+      this.CONSUME(Not)
+      this.CONSUME(Exists)
+    })
+    this.SUBRULE(this.stringOrQualifiedName)
+    this.CONSUME(From)
+    this.SUBRULE(this.stringOrIdentifier)
+    this.CONSUME1(Table)
+    this.CONSUME(StringLiteral)
+    this.SUBRULE(this.optionalStoragePolicy)
+  })
+
+  // REPLICATE TO { ( destination [, destination ...] ) | NONE } (Enterprise
+  // EntSqlCompilerImpl.parseReplicateTo)
+  private replicateToClause = this.RULE("replicateToClause", () => {
+    this.CONSUME(Replicate)
+    this.CONSUME(To)
+    this.SUBRULE(this.replicationDestinations)
+  })
+
+  // Optional REPLICATE TO; optionality lives inside so callers only need a
+  // SUBRULE (the CREATE bodies have no free OPTION index).
+  private optionalReplicateTo = this.RULE("optionalReplicateTo", () => {
+    this.OPTION(() => this.SUBRULE(this.replicateToClause))
+  })
+
+  // REPLICATION TO { ( destination [, ...] ) | NONE } after ALTER TABLE ... SET
+  // or ALTER MATERIALIZED VIEW ... SET (Enterprise
+  // EntSqlCompilerImpl.compileAlterSetReplication)
+  private setReplicationClause = this.RULE("setReplicationClause", () => {
+    this.CONSUME(Replication)
+    this.CONSUME(To)
+    this.SUBRULE(this.replicationDestinations)
+  })
+
+  // ( destination [, destination ...] ) | NONE. A destination is `default` or a
+  // replication location name, optionally quoted.
+  private replicationDestinations = this.RULE("replicationDestinations", () => {
+    this.OR([
+      { ALT: () => this.CONSUME(None) },
+      {
+        ALT: () => {
+          this.CONSUME(LParen)
+          this.SUBRULE(this.stringOrIdentifier)
+          this.MANY(() => {
+            this.CONSUME(Comma)
+            this.SUBRULE1(this.stringOrIdentifier)
+          })
+          this.CONSUME(RParen)
+        },
+      },
+    ])
   })
 
   // FORMAT { PARQUET | NATIVE } — the mandatory kind, shared by CREATE TABLE
@@ -2539,11 +2612,15 @@ class QuestDBParser extends CstParser {
           { ALT: () => this.SUBRULE3(this.identifier) },
         ])
       })
+      // OWNED BY and REPLICATE TO in either order (Enterprise
+      // EntSqlCompilerImpl.parseCreateTableTail)
+      this.SUBRULE(this.optionalReplicateTo)
       this.OPTION9(() => {
         this.CONSUME(Owned)
         this.CONSUME1(By)
         this.SUBRULE(this.stringOrIdentifier)
       })
+      this.SUBRULE1(this.optionalReplicateTo)
     },
   )
 
@@ -3652,6 +3729,8 @@ class QuestDBParser extends CstParser {
             { ALT: () => this.SUBRULE(this.storagePolicy) },
             // SET FORMAT { PARQUET | NATIVE }
             { ALT: () => this.SUBRULE(this.tableFormatKind) },
+            // SET REPLICATION TO (...) | NONE (Enterprise)
+            { ALT: () => this.SUBRULE(this.setReplicationClause) },
           ])
         },
       },
@@ -4022,6 +4101,8 @@ class QuestDBParser extends CstParser {
               { ALT: () => this.SUBRULE(this.storagePolicy) },
               // SET EXPIRE ROWS ...
               { ALT: () => this.SUBRULE(this.expireRowsClause) },
+              // SET REPLICATION TO (...) | NONE (Enterprise)
+              { ALT: () => this.SUBRULE(this.setReplicationClause) },
             ])
           },
         },
@@ -4817,18 +4898,61 @@ class QuestDBParser extends CstParser {
   // BACKUP Statement
   // ==========================================================================
 
+  // BACKUP DATABASE [TO default] | BACKUP TABLE t [, t ...] [TO location] |
+  // BACKUP ABORT (Enterprise EntSqlCompilerImpl.compileBackup)
   private backupStatement = this.RULE("backupStatement", () => {
     this.CONSUME(Backup)
     this.OR([
-      { ALT: () => this.CONSUME(Database) },
+      {
+        ALT: () => {
+          this.CONSUME(Database)
+          this.OPTION(() => {
+            this.CONSUME(To)
+            this.CONSUME(Default)
+          })
+        },
+      },
       {
         ALT: () => {
           this.CONSUME(Table)
           this.SUBRULE(this.tableName)
+          this.MANY(() => {
+            this.CONSUME(Comma)
+            this.SUBRULE1(this.tableName)
+          })
+          this.OPTION1(() => {
+            this.CONSUME1(To)
+            this.SUBRULE(this.stringOrIdentifier)
+          })
         },
       },
       { ALT: () => this.CONSUME(Abort) },
     ])
+  })
+
+  // RESTORE TABLE { t | 'name~id' } FROM location [AT { TXN n | 'timestamp' }]
+  //   AS newTable [REPLICATE TO ...] (Enterprise EntSqlCompilerImpl.compileRestore)
+  private restoreTableStatement = this.RULE("restoreTableStatement", () => {
+    this.CONSUME(Restore)
+    this.CONSUME(Table)
+    this.SUBRULE(this.tableNameOrString)
+    this.CONSUME(From)
+    this.SUBRULE(this.stringOrIdentifier)
+    this.OPTION(() => {
+      this.CONSUME(At)
+      this.OR([
+        {
+          ALT: () => {
+            this.CONSUME(Txn)
+            this.CONSUME(NumberLiteral)
+          },
+        },
+        { ALT: () => this.CONSUME(StringLiteral) },
+      ])
+    })
+    this.CONSUME(As)
+    this.SUBRULE(this.stringOrQualifiedName)
+    this.SUBRULE(this.optionalReplicateTo)
   })
 
   // SWITCH ROLE TO { PRIMARY | REPLICA } [ TIMEOUT <ms> ]

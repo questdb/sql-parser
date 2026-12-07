@@ -8041,5 +8041,68 @@
   },
   {
     "query": "SELECT name, readOnly, isRemotelyServed\nFROM table_partitions('trades')\nWHERE isRemotelyServed AND readOnly = false"
+  },
+  {
+    "query": "CREATE TABLE quotes (ts TIMESTAMP, symbol SYMBOL, bid DOUBLE, ask DOUBLE)\n    TIMESTAMP(ts) PARTITION BY DAY"
+  },
+  {
+    "query": "CREATE TABLE trades (ts TIMESTAMP, symbol SYMBOL, price DOUBLE)\n    TIMESTAMP(ts) PARTITION BY DAY\n    REPLICATE TO (default, archive)"
+  },
+  {
+    "query": "CREATE TABLE audit_log (ts TIMESTAMP, principal SYMBOL, action VARCHAR)\n    TIMESTAMP(ts) PARTITION BY MONTH\n    REPLICATE TO (archive)"
+  },
+  {
+    "query": "CREATE TABLE scratch (ts TIMESTAMP, value DOUBLE)\n    TIMESTAMP(ts) PARTITION BY DAY\n    REPLICATE TO NONE"
+  },
+  {
+    "query": "ALTER TABLE trades SET REPLICATION TO (archive)"
+  },
+  {
+    "query": "CREATE REMOTE TABLE edge1_sensor FROM edge1 TABLE 'sensor'\n    STORAGE POLICY(TO PARQUET 7d, DROP LOCAL 90d)"
+  },
+  {
+    "query": "ALTER TABLE trades SET REPLICATION TO (default, archive)"
+  },
+  {
+    "query": "ALTER TABLE trades SET REPLICATION TO NONE"
+  },
+  {
+    "query": "SELECT table_name, replicate_to FROM tables() WHERE table_name = 'trades'"
+  },
+  {
+    "query": "ALTER MATERIALIZED VIEW trades_ohlc_1h SET REPLICATION TO (default, archive)"
+  },
+  {
+    "query": "SELECT table_name, remote_source, remote_table\nFROM tables()\nWHERE remote_source IS NOT NULL"
+  },
+  {
+    "query": "CREATE REMOTE TABLE 'edge1_sensor' FROM edge1 TABLE 'sensor'\nSTORAGE POLICY(TO PARQUET 1 WEEK, DROP LOCAL 90 DAYS)"
+  },
+  {
+    "query": "RESTORE TABLE 'trades~3' FROM default AT TXN 12345 AS trades_old"
+  },
+  {
+    "query": "RESTORE TABLE trades FROM archive AT '2026-12-01T13:59:00Z' AS trades_1359"
+  },
+  {
+    "query": "RESTORE TABLE trades FROM archive AT TXN 12345 AS trades_check\n    REPLICATE TO NONE"
+  },
+  {
+    "query": "RENAME TABLE trades_1359 TO trades"
+  },
+  {
+    "query": "CREATE TABLE audit_log (\n  ts TIMESTAMP,\n  principal SYMBOL,\n  action VARCHAR\n) TIMESTAMP(ts) PARTITION BY MONTH\nREPLICATE TO (default, archive)"
+  },
+  {
+    "query": "BACKUP TABLE trades, audit_log TO archive"
+  },
+  {
+    "query": "SELECT status, progress_percent, location\nFROM backups()\nORDER BY start_ts DESC\nLIMIT 1"
+  },
+  {
+    "query": "SELECT table_name\nFROM tables()\nWHERE walEnabled AND replicate_to IS NULL AND remote_source IS NULL"
+  },
+  {
+    "query": "CREATE TABLE 'trades' (\n    ts TIMESTAMP,\n    symbol SYMBOL,\n    price DOUBLE\n) timestamp(ts) PARTITION BY DAY\nREPLICATE TO (archive, default)"
   }
 ]

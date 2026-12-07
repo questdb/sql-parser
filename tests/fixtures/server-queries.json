@@ -2212,5 +2212,119 @@
     "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/cold/storage/ColdStoragePinAdminTest.java:204",
     "feature": "ent-cold-storage",
     "toSql": "SELECT cold_storage_release_pins('an-owner')"
+  },
+  {
+    "query": "CREATE TABLE t_archive (x LONG, ts TIMESTAMP) TIMESTAMP(ts) PARTITION BY DAY WAL REPLICATE TO (archive)",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/BackupLocationsTest.java:835",
+    "feature": "ent-replication-destinations",
+    "toSql": "CREATE TABLE t_archive (x LONG, ts TIMESTAMP) TIMESTAMP(ts) PARTITION BY DAY WAL REPLICATE TO (archive)"
+  },
+  {
+    "query": "CREATE TABLE t_both (x LONG, ts TIMESTAMP) TIMESTAMP(ts) PARTITION BY DAY WAL REPLICATE TO (default, archive)",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/FullNodeRestoreTest.java:1379",
+    "feature": "ent-replication-destinations",
+    "toSql": "CREATE TABLE t_both (x LONG, ts TIMESTAMP) TIMESTAMP(ts) PARTITION BY DAY WAL REPLICATE TO (default, archive)"
+  },
+  {
+    "query": "CREATE TABLE t_none (x LONG, ts TIMESTAMP) TIMESTAMP(ts) PARTITION BY DAY WAL REPLICATE TO NONE",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/FullNodeRestoreTest.java:1380",
+    "feature": "ent-replication-destinations",
+    "toSql": "CREATE TABLE t_none (x LONG, ts TIMESTAMP) TIMESTAMP(ts) PARTITION BY DAY WAL REPLICATE TO NONE"
+  },
+  {
+    "query": "CREATE TABLE ctas AS (SELECT * FROM src) TIMESTAMP(ts) PARTITION BY DAY WAL REPLICATE TO (central)",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/replication/TableReplicationDestinationsTest.java:133",
+    "feature": "ent-replication-destinations",
+    "toSql": "CREATE TABLE ctas AS (SELECT * FROM src) TIMESTAMP(ts) PARTITION BY DAY WAL REPLICATE TO (central)"
+  },
+  {
+    "query": "CREATE TABLE wal_copy (LIKE wal_src) REPLICATE TO (archive)",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/replication/TableReplicationDestinationsTest.java:164",
+    "feature": "ent-replication-destinations",
+    "toSql": "CREATE TABLE wal_copy (LIKE wal_src) REPLICATE TO (archive)"
+  },
+  {
+    "query": "CREATE MATERIALIZED VIEW mv_two AS (SELECT ts, max(x) FROM base SAMPLE BY 1h) PARTITION BY DAY REPLICATE TO (central, archive)",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/replication/TableReplicationDestinationsTest.java:598",
+    "feature": "ent-replication-destinations",
+    "toSql": "CREATE MATERIALIZED VIEW mv_two AS (SELECT ts, max(x) FROM base SAMPLE BY 1h) PARTITION BY DAY REPLICATE TO (central, archive)"
+  },
+  {
+    "query": "ALTER TABLE t_both SET REPLICATION TO NONE",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/BackupLocationsTest.java:590",
+    "feature": "ent-replication-destinations",
+    "toSql": "ALTER TABLE t_both SET REPLICATION TO NONE"
+  },
+  {
+    "query": "ALTER TABLE t SET REPLICATION TO (default, archive)",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/replication/TableSetReplicationTest.java:251",
+    "feature": "ent-replication-destinations",
+    "toSql": "ALTER TABLE t SET REPLICATION TO (default, archive)"
+  },
+  {
+    "query": "ALTER MATERIALIZED VIEW t_max SET REPLICATION TO (default, archive)",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/FullNodeRestoreTest.java:928",
+    "feature": "ent-replication-destinations",
+    "toSql": "ALTER MATERIALIZED VIEW t_max SET REPLICATION TO (default, archive)"
+  },
+  {
+    "query": "CREATE REMOTE TABLE edge1_sensor FROM edge1 TABLE 'sensor'",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/RemoteTableTest.java:99",
+    "feature": "ent-replication-destinations",
+    "toSql": "CREATE REMOTE TABLE edge1_sensor FROM edge1 TABLE 'sensor'"
+  },
+  {
+    "query": "CREATE REMOTE TABLE IF NOT EXISTS r FROM edge1 TABLE 'sensor'",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/RemoteTableTest.java:232",
+    "feature": "ent-replication-destinations",
+    "toSql": "CREATE REMOTE TABLE IF NOT EXISTS r FROM edge1 TABLE 'sensor'"
+  },
+  {
+    "query": "create remote table r_t from source table 't'",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/DestinationWalCleanerTest.java:50",
+    "feature": "ent-replication-destinations",
+    "toSql": "CREATE REMOTE TABLE r_t FROM source TABLE 't'"
+  },
+  {
+    "query": "RESTORE TABLE t FROM default AS t_joined",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/RestoreTableTest.java:198",
+    "feature": "ent-replication-destinations",
+    "toSql": "RESTORE TABLE t FROM default AS t_joined"
+  },
+  {
+    "query": "RESTORE TABLE t FROM default AS t_seeding REPLICATE TO (archive)",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/RestoreTableTest.java:543",
+    "feature": "ent-replication-destinations",
+    "toSql": "RESTORE TABLE t FROM default AS t_seeding REPLICATE TO (archive)"
+  },
+  {
+    "query": "RESTORE TABLE t FROM default AT TXN 0 AS t0 REPLICATE TO NONE",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/RestoreTableTest.java:676",
+    "feature": "ent-replication-destinations",
+    "toSql": "RESTORE TABLE t FROM default AT TXN 0 AS t0 REPLICATE TO NONE"
+  },
+  {
+    "query": "BACKUP DATABASE TO default",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/BackupLocationsTest.java:178",
+    "feature": "ent-replication-destinations",
+    "toSql": "BACKUP DATABASE TO default"
+  },
+  {
+    "query": "BACKUP TABLE t_both TO archive",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/BackupLocationsTest.java:975",
+    "feature": "ent-replication-destinations",
+    "toSql": "BACKUP TABLE t_both TO archive"
+  },
+  {
+    "query": "BACKUP TABLE t_archive, \"t_plain\", t_both",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/BackupLocationsTest.java:986",
+    "feature": "ent-replication-destinations",
+    "toSql": "BACKUP TABLE t_archive, t_plain, t_both"
+  },
+  {
+    "query": "BACKUP TABLE t_none, t_plain TO DEFAULT",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/BackupLocationsTest.java:1031",
+    "feature": "ent-replication-destinations",
+    "toSql": "BACKUP TABLE t_none, t_plain TO DEFAULT"
   }
 ]

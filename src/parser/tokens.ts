@@ -440,6 +440,11 @@ export const IDENTIFIER_KEYWORD_NAMES = new globalThis.Set([
   "Role",
   "Status",
   "Replica",
+  // REPLICATE TO, SET REPLICATION TO and RESTORE TABLE (Enterprise); not
+  // reserved on the server, which takes REPLICATE as a column name.
+  "Replicate",
+  "Replication",
+  "Restore",
   "Timeout",
   "Expire",
   "Cleanup",
@@ -924,6 +929,9 @@ export const Switch = getToken("Switch")
 export const Role = getToken("Role")
 export const Status = getToken("Status")
 export const Replica = getToken("Replica")
+export const Replicate = getToken("Replicate")
+export const Replication = getToken("Replication")
+export const Restore = getToken("Restore")
 export const Timeout = getToken("Timeout")
 export const Expire = getToken("Expire")
 export const Cleanup = getToken("Cleanup")
