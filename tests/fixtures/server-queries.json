@@ -2215,7 +2215,7 @@
   },
   {
     "query": "CREATE TABLE t_archive (x LONG, ts TIMESTAMP) TIMESTAMP(ts) PARTITION BY DAY WAL REPLICATE TO (archive) WITHOUT HA",
-    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/BackupLocationsTest.java:842",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/BackupLocationsTest.java:844",
     "feature": "ent-replication-destinations",
     "toSql": "CREATE TABLE t_archive (x LONG, ts TIMESTAMP) TIMESTAMP(ts) PARTITION BY DAY WAL REPLICATE TO (archive) WITHOUT HA"
   },
@@ -2251,7 +2251,7 @@
   },
   {
     "query": "ALTER TABLE t_both SET REPLICATION TO NONE",
-    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/BackupLocationsTest.java:597",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/BackupLocationsTest.java:599",
     "feature": "ent-replication-destinations",
     "toSql": "ALTER TABLE t_both SET REPLICATION TO NONE"
   },
@@ -2287,7 +2287,7 @@
   },
   {
     "query": "CREATE REMOTE TABLE IF NOT EXISTS r FROM edge1 TABLE 'sensor'",
-    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/RemoteTableTest.java:223",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/RemoteTableTest.java:220",
     "feature": "ent-replication-destinations",
     "toSql": "CREATE REMOTE TABLE IF NOT EXISTS r FROM edge1 TABLE 'sensor'"
   },
@@ -2299,13 +2299,13 @@
   },
   {
     "query": "ALTER TABLE edge1_sensor RESUME REMOTE FROM TABLE 'sensor'",
-    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/RemoteTableObservabilityTest.java:637",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/RemoteTableObservabilityTest.java:612",
     "feature": "ent-replication-destinations",
     "toSql": "ALTER TABLE edge1_sensor RESUME REMOTE FROM TABLE 'sensor'"
   },
   {
     "query": "ALTER TABLE edge1_sensor RESUME REMOTE FROM TABLE 'sensor' FROM LATEST",
-    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/RemoteTableObservabilityTest.java:557",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/RemoteTableObservabilityTest.java:532",
     "feature": "ent-replication-destinations",
     "toSql": "ALTER TABLE edge1_sensor RESUME REMOTE FROM TABLE 'sensor' FROM LATEST"
   },
@@ -2317,13 +2317,13 @@
   },
   {
     "query": "ALTER TABLE edge1_sym RESUME REMOTE FROM edge1 TABLE 'sym_purged' FROM LATEST",
-    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/RemoteTablePrimaryConsumerTest.java:645",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/RemoteTablePrimaryConsumerTest.java:646",
     "feature": "ent-replication-destinations",
     "toSql": "ALTER TABLE edge1_sym RESUME REMOTE FROM edge1 TABLE 'sym_purged' FROM LATEST"
   },
   {
     "query": "SELECT table_name FROM remote_tables()",
-    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/RemoteTableObservabilityTest.java:337",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/RemoteTableObservabilityTest.java:312",
     "feature": "ent-replication-destinations",
     "toSql": "SELECT table_name FROM remote_tables()"
   },
@@ -2353,37 +2353,37 @@
   },
   {
     "query": "RESTORE TABLE t FROM local AS t2 OWNED BY owners REPLICATE TO NONE",
-    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/TableRestoreSqlTest.java:350",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/TableRestoreSqlTest.java:418",
     "feature": "ent-replication-destinations",
     "toSql": "RESTORE TABLE t FROM local AS t2 REPLICATE TO NONE OWNED BY owners"
   },
   {
     "query": "RESTORE TABLE t FROM local AS t2 REPLICATE TO NONE OWNED BY owners",
-    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/TableRestoreSqlTest.java:355",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/wal/transfer/TableRestoreSqlTest.java:423",
     "feature": "ent-replication-destinations",
     "toSql": "RESTORE TABLE t FROM local AS t2 REPLICATE TO NONE OWNED BY owners"
   },
   {
     "query": "BACKUP DATABASE TO default",
-    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/BackupLocationsTest.java:181",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/BackupLocationsTest.java:183",
     "feature": "ent-replication-destinations",
     "toSql": "BACKUP DATABASE TO default"
   },
   {
     "query": "BACKUP TABLE t_both TO archive",
-    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/BackupLocationsTest.java:982",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/BackupLocationsTest.java:984",
     "feature": "ent-replication-destinations",
     "toSql": "BACKUP TABLE t_both TO archive"
   },
   {
     "query": "BACKUP TABLE t_archive, \"t_plain\", t_both",
-    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/BackupLocationsTest.java:993",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/BackupLocationsTest.java:995",
     "feature": "ent-replication-destinations",
     "toSql": "BACKUP TABLE t_archive, t_plain, t_both"
   },
   {
     "query": "BACKUP TABLE t_none, t_plain TO DEFAULT",
-    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/BackupLocationsTest.java:1038",
+    "source": "questdb-enterprise:questdb-ent/src/test/java/com/questdb/cairo/backup/BackupLocationsTest.java:1040",
     "feature": "ent-replication-destinations",
     "toSql": "BACKUP TABLE t_none, t_plain TO DEFAULT"
   },
