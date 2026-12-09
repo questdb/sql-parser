@@ -645,6 +645,32 @@ export const fixtures: Fixture[] = [
     expected: ["replication", "WHERE ts > 0", "ORDER BY ts"].join("\n"),
   },
   {
+    name: "WITHOUT HA stays on the REPLICATE TO line",
+    input:
+      "CREATE TABLE audit_log (ts TIMESTAMP, action VARCHAR) TIMESTAMP(ts) PARTITION BY MONTH REPLICATE TO (archive) WITHOUT HA",
+    expected: [
+      "CREATE TABLE audit_log (",
+      "  ts TIMESTAMP,",
+      "  action VARCHAR",
+      ") TIMESTAMP(ts) PARTITION BY MONTH",
+      "REPLICATE TO (archive) WITHOUT HA",
+    ].join("\n"),
+  },
+  {
+    name: "ALTER TABLE RESUME REMOTE starts a line",
+    input:
+      "ALTER TABLE edge1_sensor RESUME REMOTE FROM edge2 TABLE 'sensor' FROM LATEST",
+    expected: [
+      "ALTER TABLE edge1_sensor",
+      "RESUME REMOTE FROM edge2 TABLE 'sensor' FROM LATEST",
+    ].join("\n"),
+  },
+  {
+    name: "BACKUP FORGET INSTANCE stays on one line",
+    input: "BACKUP FORGET INSTANCE 'replica-3' FROM archive",
+    expected: "BACKUP FORGET INSTANCE 'replica-3' FROM archive",
+  },
+  {
     name: "implicit SELECT from a table named residual",
     input: "residual WHERE ts > 0 ORDER BY ts",
     expected: ["residual", "WHERE ts > 0", "ORDER BY ts"].join("\n"),

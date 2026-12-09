@@ -918,9 +918,11 @@ export type CreateRemoteTableBodyCstChildren = {
   Exists?: IToken[];
   stringOrQualifiedName: StringOrQualifiedNameCstNode[];
   From: IToken[];
-  stringOrIdentifier: StringOrIdentifierCstNode[];
+  stringOrIdentifier: (StringOrIdentifierCstNode)[];
   StringLiteral: IToken[];
-  optionalStoragePolicy: OptionalStoragePolicyCstNode[];
+  optionalStoragePolicy: (OptionalStoragePolicyCstNode)[];
+  Owned?: IToken[];
+  By?: IToken[];
 };
 
 export interface ReplicateToClauseCstNode extends CstNode {
@@ -965,6 +967,8 @@ export type ReplicationDestinationsCstChildren = {
   stringOrIdentifier?: (StringOrIdentifierCstNode)[];
   Comma?: IToken[];
   RParen?: IToken[];
+  Without?: IToken[];
+  Ha?: IToken[];
 };
 
 export interface TableFormatKindCstNode extends CstNode {
@@ -1765,6 +1769,7 @@ export type AlterTableActionCstChildren = {
   dedupModeKeys?: DedupModeKeysCstNode[];
   Suspend?: IToken[];
   With?: IToken[];
+  resumeRemoteAction?: ResumeRemoteActionCstNode[];
   Resume?: IToken[];
   From?: IToken[];
   Txn?: IToken[];
@@ -2451,7 +2456,11 @@ export type BackupStatementCstChildren = {
   Table?: IToken[];
   tableName?: (TableNameCstNode)[];
   Comma?: IToken[];
-  stringOrIdentifier?: StringOrIdentifierCstNode[];
+  stringOrIdentifier?: (StringOrIdentifierCstNode)[];
+  Forget?: IToken[];
+  Instance?: IToken[];
+  StringLiteral?: IToken[];
+  From?: IToken[];
   Abort?: IToken[];
 };
 
@@ -2465,14 +2474,33 @@ export type RestoreTableStatementCstChildren = {
   Table: IToken[];
   tableNameOrString: TableNameOrStringCstNode[];
   From: IToken[];
-  stringOrIdentifier: StringOrIdentifierCstNode[];
+  stringOrIdentifier: (StringOrIdentifierCstNode)[];
   At?: IToken[];
   Txn?: IToken[];
   NumberLiteral?: IToken[];
   StringLiteral?: IToken[];
   As: IToken[];
   stringOrQualifiedName: StringOrQualifiedNameCstNode[];
-  optionalReplicateTo: OptionalReplicateToCstNode[];
+  optionalReplicateTo: (OptionalReplicateToCstNode)[];
+  Owned?: IToken[];
+  By?: IToken[];
+};
+
+export interface ResumeRemoteActionCstNode extends CstNode {
+  name: "resumeRemoteAction";
+  children: ResumeRemoteActionCstChildren;
+}
+
+export type ResumeRemoteActionCstChildren = {
+  Resume: IToken[];
+  Remote: IToken[];
+  From: (IToken)[];
+  stringOrIdentifier?: StringOrIdentifierCstNode[];
+  Table: IToken[];
+  StringLiteral: (IToken)[];
+  At?: IToken[];
+  Latest?: IToken[];
+  Backup?: IToken[];
 };
 
 export interface SwitchStatementCstNode extends CstNode {
@@ -3724,6 +3752,7 @@ export interface ICstNodeVisitor<IN, OUT> extends ICstVisitor<IN, OUT> {
   snapshotStatement(children: SnapshotStatementCstChildren, param?: IN): OUT;
   backupStatement(children: BackupStatementCstChildren, param?: IN): OUT;
   restoreTableStatement(children: RestoreTableStatementCstChildren, param?: IN): OUT;
+  resumeRemoteAction(children: ResumeRemoteActionCstChildren, param?: IN): OUT;
   switchStatement(children: SwitchStatementCstChildren, param?: IN): OUT;
   compileViewStatement(children: CompileViewStatementCstChildren, param?: IN): OUT;
   grantStatement(children: GrantStatementCstChildren, param?: IN): OUT;

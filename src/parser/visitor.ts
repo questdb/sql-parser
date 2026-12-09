@@ -241,6 +241,7 @@ import type {
   ReplicateToClauseCstChildren,
   ReplicationDestinationsCstChildren,
   RestoreTableStatementCstChildren,
+  ResumeRemoteActionCstChildren,
   SetReplicationClauseCstChildren,
 } from "./cst-types"
 
@@ -1680,37 +1681,45 @@ class QuestDBVisitor extends BaseVisitor {
     return result
   }
 
-  // The REPLICATE TO of a CREATE body that accepts it before and after OWNED BY
+  // The REPLICATE TO of a statement that accepts it before and after OWNED BY
   private optionalReplicateToList(
     nodes: CstNode[] | undefined,
-  ): string[] | undefined {
+  ): AST.ReplicationTarget | undefined {
     for (const node of nodes ?? []) {
-      const destinations = this.visit(node) as string[] | undefined
-      if (destinations) return destinations
+      const target = this.visit(node) as AST.ReplicationTarget | undefined
+      if (target) return target
     }
     return undefined
   }
 
   optionalReplicateTo(
     ctx: OptionalReplicateToCstChildren,
-  ): string[] | undefined {
+  ): AST.ReplicationTarget | undefined {
     return ctx.replicateToClause
-      ? (this.visit(ctx.replicateToClause) as string[])
+      ? (this.visit(ctx.replicateToClause) as AST.ReplicationTarget)
       : undefined
   }
 
-  replicateToClause(ctx: ReplicateToClauseCstChildren): string[] {
-    return this.visit(ctx.replicationDestinations) as string[]
+  replicateToClause(ctx: ReplicateToClauseCstChildren): AST.ReplicationTarget {
+    return this.visit(ctx.replicationDestinations) as AST.ReplicationTarget
   }
 
-  setReplicationClause(ctx: SetReplicationClauseCstChildren): string[] {
-    return this.visit(ctx.replicationDestinations) as string[]
+  setReplicationClause(
+    ctx: SetReplicationClauseCstChildren,
+  ): AST.ReplicationTarget {
+    return this.visit(ctx.replicationDestinations) as AST.ReplicationTarget
   }
 
-  replicationDestinations(ctx: ReplicationDestinationsCstChildren): string[] {
-    return (ctx.stringOrIdentifier ?? []).map(
-      (node) => this.visit(node) as string,
-    )
+  replicationDestinations(
+    ctx: ReplicationDestinationsCstChildren,
+  ): AST.ReplicationTarget {
+    const result: AST.ReplicationTarget = {
+      destinations: (ctx.stringOrIdentifier ?? []).map(
+        (node) => this.visit(node) as string,
+      ),
+    }
+    if (ctx.Without) result.withoutHa = true
+    return result
   }
 
   createRemoteTableBody(
@@ -1720,13 +1729,20 @@ class QuestDBVisitor extends BaseVisitor {
       type: "createRemoteTable",
       table: this.visit(ctx.stringOrQualifiedName) as AST.QualifiedName,
       source: this.visit(ctx.stringOrIdentifier) as string,
-      sourceTable: ctx.StringLiteral[0].image.slice(1, -1),
+      sourceTable: unquoteSingle(ctx.StringLiteral[0].image),
     }
     if (ctx.If) result.ifNotExists = true
-    const policy = this.visit(ctx.optionalStoragePolicy) as
-      | AST.StoragePolicy
-      | undefined
-    if (policy) result.storagePolicy = policy
+    // STORAGE POLICY comes before or after OWNED BY
+    for (const node of ctx.optionalStoragePolicy ?? []) {
+      const policy = this.visit(node) as AST.StoragePolicy | undefined
+      if (policy) {
+        result.storagePolicy = policy
+        break
+      }
+    }
+    if (ctx.Owned) {
+      result.ownedBy = this.visit(ctx.stringOrIdentifier[1]) as string
+    }
     return result
   }
 
@@ -2639,11 +2655,11 @@ class QuestDBVisitor extends BaseVisitor {
   alterMaterializedViewAction(
     ctx: AlterMaterializedViewActionCstChildren,
   ): AST.AlterMaterializedViewAction {
-    // SET REPLICATION TO (...) | NONE
+    // SET REPLICATION TO (...) [WITHOUT HA] | NONE
     if (ctx.setReplicationClause) {
       return {
         actionType: "setReplication",
-        destinations: this.visit(ctx.setReplicationClause) as string[],
+        ...(this.visit(ctx.setReplicationClause) as AST.ReplicationTarget),
       }
     }
     // SET STORAGE POLICY(...) — must come before generic SET branches below
@@ -3016,11 +3032,14 @@ class QuestDBVisitor extends BaseVisitor {
     if (ctx.alterTableCompactAction) {
       return this.visit(ctx.alterTableCompactAction) as AST.AlterTableAction
     }
-    // SET REPLICATION TO (...) | NONE
+    if (ctx.resumeRemoteAction) {
+      return this.visit(ctx.resumeRemoteAction) as AST.ResumeRemoteAction
+    }
+    // SET REPLICATION TO (...) [WITHOUT HA] | NONE
     if (ctx.setReplicationClause) {
       return {
         actionType: "setReplication",
-        destinations: this.visit(ctx.setReplicationClause) as string[],
+        ...(this.visit(ctx.setReplicationClause) as AST.ReplicationTarget),
       }
     }
     // SET STORAGE POLICY(...) — must come before generic SET branches below
@@ -3935,6 +3954,17 @@ class QuestDBVisitor extends BaseVisitor {
     if (ctx.Abort) {
       return { type: "backup", action: "abort" }
     }
+    if (ctx.Forget) {
+      const result: AST.BackupStatement = {
+        type: "backup",
+        action: "forgetInstance",
+        instanceName: unquoteSingle(ctx.StringLiteral![0].image),
+      }
+      if (ctx.stringOrIdentifier) {
+        result.from = this.visit(ctx.stringOrIdentifier) as string
+      }
+      return result
+    }
     const result: AST.BackupStatement = {
       type: "backup",
       action: "table",
@@ -3962,10 +3992,31 @@ class QuestDBVisitor extends BaseVisitor {
     } else if (ctx.StringLiteral) {
       result.atTimestamp = unquoteSingle(ctx.StringLiteral[0].image)
     }
-    const replicateTo = this.visit(ctx.optionalReplicateTo) as
-      | string[]
-      | undefined
+    const replicateTo = this.optionalReplicateToList(ctx.optionalReplicateTo)
     if (replicateTo) result.replicateTo = replicateTo
+    if (ctx.Owned) {
+      result.ownedBy = this.visit(ctx.stringOrIdentifier[1]) as string
+    }
+    return result
+  }
+
+  resumeRemoteAction(
+    ctx: ResumeRemoteActionCstChildren,
+  ): AST.ResumeRemoteAction {
+    const result: AST.ResumeRemoteAction = {
+      actionType: "resumeRemote",
+      sourceTable: unquoteSingle(ctx.StringLiteral[0].image),
+    }
+    if (ctx.stringOrIdentifier) {
+      result.source = this.visit(ctx.stringOrIdentifier) as string
+    }
+    if (ctx.At) {
+      result.atTimestamp = unquoteSingle(ctx.StringLiteral[1].image)
+    } else if (ctx.Latest) {
+      result.from = "latest"
+    } else if (ctx.Backup) {
+      result.from = "backup"
+    }
     return result
   }
 

@@ -110,6 +110,7 @@ const alterActionPhrases: Phrase[] = action(
   ["Dedup"],
   ["Deduplicate"],
   ["Resume", "Wal"],
+  ["Resume", "Remote"],
   ["Suspend", "Wal"],
   ["Rebase", "Wal"],
   ["Convert", "Partition"],

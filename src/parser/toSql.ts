@@ -824,14 +824,15 @@ function createTableToSql(stmt: AST.CreateTableStatement): string {
 }
 
 // REPLICATE TO (a, b) | REPLICATE TO NONE
-function replicateToSql(destinations: string[]): string {
-  return `REPLICATE TO ${replicationDestinationsToSql(destinations)}`
+function replicateToSql(target: AST.ReplicationTarget): string {
+  return `REPLICATE TO ${replicationTargetToSql(target)}`
 }
 
-function replicationDestinationsToSql(destinations: string[]): string {
-  return destinations.length === 0
-    ? "NONE"
-    : `(${destinations.map(escapeIdentifier).join(", ")})`
+// (a, b) [WITHOUT HA] | NONE
+function replicationTargetToSql(target: AST.ReplicationTarget): string {
+  if (target.destinations.length === 0) return "NONE"
+  const list = `(${target.destinations.map(escapeIdentifier).join(", ")})`
+  return target.withoutHa ? `${list} WITHOUT HA` : list
 }
 
 function createRemoteTableToSql(stmt: AST.CreateRemoteTableStatement): string {
@@ -841,6 +842,7 @@ function createRemoteTableToSql(stmt: AST.CreateRemoteTableStatement): string {
   parts.push(`FROM ${escapeIdentifier(stmt.source)}`)
   parts.push(`TABLE ${escapeString(stmt.sourceTable)}`)
   if (stmt.storagePolicy) parts.push(storagePolicyToSql(stmt.storagePolicy))
+  if (stmt.ownedBy) parts.push(`OWNED BY ${escapeIdentifier(stmt.ownedBy)}`)
   return parts.join(" ")
 }
 
@@ -1157,6 +1159,21 @@ function alterTableToSql(stmt: AST.AlterTableStatement): string {
       }
       break
     }
+    case "resumeRemote": {
+      parts.push("RESUME REMOTE FROM")
+      if (action.source !== undefined) {
+        parts.push(escapeIdentifier(action.source))
+      }
+      parts.push(`TABLE ${escapeString(action.sourceTable)}`)
+      if (action.atTimestamp !== undefined) {
+        parts.push(`AT ${escapeString(action.atTimestamp)}`)
+      } else if (action.from === "latest") {
+        parts.push("FROM LATEST")
+      } else if (action.from === "backup") {
+        parts.push("FROM BACKUP")
+      }
+      break
+    }
     case "rebaseWal": {
       parts.push("REBASE WAL")
       if (action.targetDir != null) {
@@ -1192,9 +1209,7 @@ function alterTableToSql(stmt: AST.AlterTableStatement): string {
       parts.push(storagePolicyToSql(action.policy))
       break
     case "setReplication":
-      parts.push(
-        `SET REPLICATION TO ${replicationDestinationsToSql(action.destinations)}`,
-      )
+      parts.push(`SET REPLICATION TO ${replicationTargetToSql(action)}`)
       break
     case "dropStoragePolicy":
       parts.push("DROP STORAGE POLICY")
@@ -1523,9 +1538,7 @@ function alterMaterializedViewToSql(
       parts.push(storagePolicyToSql(action.policy))
       break
     case "setReplication":
-      parts.push(
-        `SET REPLICATION TO ${replicationDestinationsToSql(action.destinations)}`,
-      )
+      parts.push(`SET REPLICATION TO ${replicationTargetToSql(action)}`)
       break
     case "dropStoragePolicy":
       parts.push("DROP STORAGE POLICY")
@@ -1667,6 +1680,11 @@ function backupToSql(stmt: AST.BackupStatement): string {
     return stmt.to ? "BACKUP DATABASE TO default" : "BACKUP DATABASE"
   }
   if (stmt.action === "abort") return "BACKUP ABORT"
+  if (stmt.action === "forgetInstance") {
+    let s = `BACKUP FORGET INSTANCE ${escapeString(stmt.instanceName!)}`
+    if (stmt.from) s += ` FROM ${escapeIdentifier(stmt.from)}`
+    return s
+  }
   let s = `BACKUP TABLE ${(stmt.tables ?? []).map(qualifiedNameToSql).join(", ")}`
   if (stmt.to) s += ` TO ${escapeIdentifier(stmt.to)}`
   return s
@@ -1682,6 +1700,7 @@ function restoreTableToSql(stmt: AST.RestoreTableStatement): string {
     parts.push(`AT ${escapeString(stmt.atTimestamp)}`)
   parts.push(`AS ${qualifiedNameToSql(stmt.as)}`)
   if (stmt.replicateTo) parts.push(replicateToSql(stmt.replicateTo))
+  if (stmt.ownedBy) parts.push(`OWNED BY ${escapeIdentifier(stmt.ownedBy)}`)
   return parts.join(" ")
 }
 

@@ -366,6 +366,8 @@ export const tableValuedFunctions: string[] = [
   "pg_roles",
   "pg_type",
   "read_parquet",
+  "remote_tables",
+  "replication_locations",
   "sleep",
   "table_cold_partitions",
   "table_partitions",

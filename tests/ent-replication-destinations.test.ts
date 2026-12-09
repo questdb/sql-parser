@@ -1,7 +1,8 @@
 /**
- * Enterprise replication destinations: REPLICATE TO on CREATE TABLE and
- * CREATE MATERIALIZED VIEW, SET REPLICATION, CREATE REMOTE TABLE,
- * RESTORE TABLE, and BACKUP TABLE / BACKUP DATABASE TO default.
+ * Enterprise replication destinations: REPLICATE TO [WITHOUT HA] on
+ * CREATE TABLE and CREATE MATERIALIZED VIEW, SET REPLICATION,
+ * CREATE REMOTE TABLE, ALTER TABLE RESUME REMOTE, RESTORE TABLE, and
+ * BACKUP TABLE / BACKUP DATABASE TO default / BACKUP FORGET INSTANCE.
  */
 
 import { describe, it, expect } from "vitest"
@@ -28,19 +29,38 @@ describe("REPLICATE TO", () => {
     expect(stmt).toMatchObject({
       type: "createTable",
       wal: true,
-      replicateTo: ["default", "archive"],
+      replicateTo: { destinations: ["default", "archive"] },
     })
   })
 
   it("REPLICATE TO NONE is an empty list", () => {
     const stmt = ok(`${TABLE} REPLICATE TO NONE`) as AST.CreateTableStatement
-    expect(stmt.replicateTo).toEqual([])
+    expect(stmt.replicateTo).toEqual({ destinations: [] })
     expect(toSql(stmt)).toBe(`${TABLE} REPLICATE TO NONE`)
+  })
+
+  it("WITHOUT HA after a list", () => {
+    const stmt = ok(
+      `${TABLE} REPLICATE TO (archive) WITHOUT HA`,
+    ) as AST.CreateTableStatement
+    expect(stmt.replicateTo).toEqual({
+      destinations: ["archive"],
+      withoutHa: true,
+    })
+    expect(toSql(stmt)).toBe(`${TABLE} REPLICATE TO (archive) WITHOUT HA`)
+    expect(
+      ok(`${TABLE} REPLICATE TO (archive) without ha OWNED BY analysts`),
+    ).toMatchObject({
+      ownedBy: "analysts",
+      replicateTo: { destinations: ["archive"], withoutHa: true },
+    })
   })
 
   it("accepts quoted names", () => {
     const stmt = ok(`${TABLE} REPLICATE TO ('archive', "central")`)
-    expect(stmt).toMatchObject({ replicateTo: ["archive", "central"] })
+    expect(stmt).toMatchObject({
+      replicateTo: { destinations: ["archive", "central"] },
+    })
   })
 
   it("comes before or after OWNED BY", () => {
@@ -50,7 +70,7 @@ describe("REPLICATE TO", () => {
     ]) {
       expect(ok(sql)).toMatchObject({
         ownedBy: "analysts",
-        replicateTo: ["archive"],
+        replicateTo: { destinations: ["archive"] },
       })
     }
   })
@@ -60,10 +80,13 @@ describe("REPLICATE TO", () => {
       ok(
         "CREATE TABLE ctas AS (SELECT * FROM src) TIMESTAMP(ts) PARTITION BY DAY REPLICATE TO (central)",
       ),
-    ).toMatchObject({ replicateTo: ["central"] })
+    ).toMatchObject({ replicateTo: { destinations: ["central"] } })
     expect(
-      ok("CREATE TABLE copy (LIKE src) REPLICATE TO (archive)"),
-    ).toMatchObject({ like: { parts: ["src"] }, replicateTo: ["archive"] })
+      ok("CREATE TABLE copy (LIKE src) REPLICATE TO (archive) WITHOUT HA"),
+    ).toMatchObject({
+      like: { parts: ["src"] },
+      replicateTo: { destinations: ["archive"], withoutHa: true },
+    })
   })
 
   it("names destinations on CREATE MATERIALIZED VIEW", () => {
@@ -73,7 +96,14 @@ describe("REPLICATE TO", () => {
     expect(stmt).toMatchObject({
       type: "createMaterializedView",
       ownedBy: "analysts",
-      replicateTo: ["central", "archive"],
+      replicateTo: { destinations: ["central", "archive"] },
+    })
+    expect(
+      ok(
+        "CREATE MATERIALIZED VIEW mv AS (SELECT ts, max(price) FROM trades SAMPLE BY 1h) PARTITION BY DAY REPLICATE TO (archive) WITHOUT HA",
+      ),
+    ).toMatchObject({
+      replicateTo: { destinations: ["archive"], withoutHa: true },
     })
   })
 
@@ -82,7 +112,7 @@ describe("REPLICATE TO", () => {
       "CREATE MATERIALIZED VIEW mv AS (SELECT * FROM trades) PARTITION BY DAY EXPIRE ROWS WHEN ts < now() REPLICATE TO NONE",
     ) as AST.CreateMaterializedViewStatement
     expect(stmt.expireRows).toBeDefined()
-    expect(stmt.replicateTo).toEqual([])
+    expect(stmt.replicateTo).toEqual({ destinations: [] })
   })
 
   it("rejects malformed clauses", () => {
@@ -91,6 +121,16 @@ describe("REPLICATE TO", () => {
     fails(`${TABLE} REPLICATE TO ()`)
     fails(`${TABLE} REPLICATE TO (archive,)`)
     fails(`${TABLE} REPLICATE TO (archive central)`)
+    fails(`${TABLE} REPLICATE TO (archive) WITHOUT`)
+    fails(`${TABLE} REPLICATE TO (archive) WITHOUT REPLICATION`)
+  })
+
+  it("NONE takes no WITHOUT HA", () => {
+    // The words start a statement of their own, an implicit SELECT
+    const r = parseToAst(`${TABLE} REPLICATE TO NONE WITHOUT HA`)
+    expect(r.ast[0]).toMatchObject({ replicateTo: { destinations: [] } })
+    expect(r.ast[0]).not.toHaveProperty("replicateTo.withoutHa")
+    expect(r.ast).toHaveLength(2)
   })
 })
 
@@ -108,6 +148,15 @@ describe("SET REPLICATION", () => {
     expect(ok("ALTER TABLE trades SET REPLICATION TO NONE")).toMatchObject({
       action: { actionType: "setReplication", destinations: [] },
     })
+    expect(
+      ok("ALTER TABLE trades SET REPLICATION TO (archive) WITHOUT HA"),
+    ).toMatchObject({
+      action: {
+        actionType: "setReplication",
+        destinations: ["archive"],
+        withoutHa: true,
+      },
+    })
   })
 
   it("on a materialized view", () => {
@@ -116,6 +165,11 @@ describe("SET REPLICATION", () => {
     ).toMatchObject({
       type: "alterMaterializedView",
       action: { actionType: "setReplication", destinations: ["archive"] },
+    })
+    expect(
+      ok("ALTER MATERIALIZED VIEW mv SET REPLICATION TO (archive) WITHOUT HA"),
+    ).toMatchObject({
+      action: { destinations: ["archive"], withoutHa: true },
     })
   })
 
@@ -146,6 +200,29 @@ describe("CREATE REMOTE TABLE", () => {
     ).toMatchObject({ ifNotExists: true, sourceTable: "sensor~12" })
   })
 
+  it("OWNED BY before or after STORAGE POLICY", () => {
+    for (const sql of [
+      "CREATE REMOTE TABLE r FROM edge1 TABLE 'sensor' STORAGE POLICY(TO PARQUET 7d) OWNED BY analysts",
+      "CREATE REMOTE TABLE r FROM edge1 TABLE 'sensor' OWNED BY analysts STORAGE POLICY(TO PARQUET 7d)",
+    ]) {
+      expect(ok(sql)).toMatchObject({
+        source: "edge1",
+        storagePolicy: { type: "storagePolicy" },
+        ownedBy: "analysts",
+      })
+    }
+    expect(
+      ok("CREATE REMOTE TABLE r FROM edge1 TABLE 'sensor' OWNED BY 'analysts'"),
+    ).toMatchObject({ ownedBy: "analysts" })
+  })
+
+  it("a quote in the source table name", () => {
+    const sql = "CREATE REMOTE TABLE r FROM edge1 TABLE 'o''brien'"
+    const stmt = ok(sql)
+    expect(stmt).toMatchObject({ sourceTable: "o'brien" })
+    expect(toSql(stmt)).toBe(sql)
+  })
+
   it("parses the statement SHOW CREATE TABLE prints", () => {
     ok(
       "CREATE REMOTE TABLE 'edge1_sensor' FROM edge1 TABLE 'sensor'\nSTORAGE POLICY(TO PARQUET 1 WEEK, DROP LOCAL 60 DAYS);",
@@ -174,7 +251,21 @@ describe("RESTORE TABLE", () => {
       ok(
         "RESTORE TABLE trades FROM archive AT TXN 12345 AS trades_check REPLICATE TO NONE",
       ),
-    ).toMatchObject({ atTxn: 12345, replicateTo: [] })
+    ).toMatchObject({ atTxn: 12345, replicateTo: { destinations: [] } })
+  })
+
+  it("REPLICATE TO ... WITHOUT HA and OWNED BY, in either order", () => {
+    for (const sql of [
+      "RESTORE TABLE trades FROM archive AS trades_copy REPLICATE TO (archive) WITHOUT HA OWNED BY analysts",
+      "RESTORE TABLE trades FROM archive AS trades_copy OWNED BY analysts REPLICATE TO (archive) WITHOUT HA",
+    ]) {
+      expect(ok(sql)).toMatchObject({
+        from: "archive",
+        as: { parts: ["trades_copy"] },
+        replicateTo: { destinations: ["archive"], withoutHa: true },
+        ownedBy: "analysts",
+      })
+    }
   })
 
   it("AT a timestamp", () => {
@@ -198,6 +289,63 @@ describe("RESTORE TABLE", () => {
     fails("RESTORE TABLE t AS t2")
     fails("RESTORE TABLE t FROM archive AT 5 AS t2")
     fails("RESTORE TABLE t FROM archive AT TXN AS t2")
+    fails("RESTORE TABLE t FROM archive AS t2 OWNED analysts")
+  })
+})
+
+describe("ALTER TABLE RESUME REMOTE", () => {
+  it("continues where the table stopped", () => {
+    expect(
+      ok("ALTER TABLE edge1_sensor RESUME REMOTE FROM TABLE 'sensor'"),
+    ).toMatchObject({
+      type: "alterTable",
+      table: { parts: ["edge1_sensor"] },
+      action: { actionType: "resumeRemote", sourceTable: "sensor" },
+    })
+  })
+
+  it("names another source", () => {
+    const stmt = ok(
+      "ALTER TABLE edge1_sensor RESUME REMOTE FROM edge2 TABLE 'sensor~7'",
+    ) as AST.AlterTableStatement
+    expect(stmt.action).toEqual({
+      actionType: "resumeRemote",
+      source: "edge2",
+      sourceTable: "sensor~7",
+    })
+  })
+
+  it("AT a timestamp, FROM LATEST or FROM BACKUP", () => {
+    expect(
+      ok(
+        "ALTER TABLE r RESUME REMOTE FROM TABLE 'sensor' AT '2026-12-08T00:00:00Z'",
+      ),
+    ).toMatchObject({ action: { atTimestamp: "2026-12-08T00:00:00Z" } })
+    expect(
+      ok("ALTER TABLE r RESUME REMOTE FROM edge1 TABLE 'sensor' FROM LATEST"),
+    ).toMatchObject({ action: { source: "edge1", from: "latest" } })
+    expect(
+      ok("ALTER TABLE r RESUME REMOTE FROM TABLE 'sensor' FROM BACKUP"),
+    ).toMatchObject({ action: { from: "backup" } })
+  })
+
+  it("RESUME WAL is unchanged", () => {
+    expect(ok("ALTER TABLE t RESUME WAL FROM TXN 5")).toMatchObject({
+      action: { actionType: "resumeWal", fromTxn: 5 },
+    })
+  })
+
+  it("rejects malformed statements", () => {
+    fails("ALTER TABLE r RESUME REMOTE")
+    fails("ALTER TABLE r RESUME REMOTE FROM edge1")
+    fails("ALTER TABLE r RESUME REMOTE TABLE 'sensor'")
+    fails("ALTER TABLE r RESUME REMOTE FROM TABLE sensor")
+    fails("ALTER TABLE r RESUME REMOTE FROM edge1 'sensor'")
+    fails("ALTER TABLE r RESUME REMOTE FROM TABLE 'sensor' FROM EARLIEST")
+    fails("ALTER TABLE r RESUME REMOTE FROM TABLE 'sensor' AT 5")
+    fails(
+      "ALTER TABLE r RESUME REMOTE FROM TABLE 'sensor' FROM LATEST FROM BACKUP",
+    )
   })
 })
 
@@ -231,6 +379,23 @@ describe("BACKUP", () => {
     })
     fails("BACKUP TABLE t_default,")
   })
+
+  it("BACKUP FORGET INSTANCE", () => {
+    expect(ok("BACKUP FORGET INSTANCE 'door-echo-yoyo'")).toEqual({
+      type: "backup",
+      action: "forgetInstance",
+      instanceName: "door-echo-yoyo",
+    })
+    expect(ok("BACKUP FORGET INSTANCE 'replica-3' FROM archive")).toEqual({
+      type: "backup",
+      action: "forgetInstance",
+      instanceName: "replica-3",
+      from: "archive",
+    })
+    fails("BACKUP FORGET INSTANCE replica_3")
+    fails("BACKUP FORGET 'replica-3'")
+    fails("BACKUP FORGET INSTANCE 'replica-3' FROM")
+  })
 })
 
 describe("new keywords stay identifiers", () => {
@@ -240,6 +405,11 @@ describe("new keywords stay identifiers", () => {
       "CREATE TABLE restore (replicate INT, ts TIMESTAMP) TIMESTAMP(ts) PARTITION BY DAY",
     )
     ok("INSERT INTO replicate VALUES (1)")
+    ok("SELECT without, ha, forget, instance FROM instance")
+    ok(
+      "CREATE TABLE ha (without INT, forget INT, instance SYMBOL, ts TIMESTAMP) TIMESTAMP(ts) PARTITION BY DAY",
+    )
+    ok("SELECT x ha FROM t")
   })
 
   it("RESTORE alone is an implicit SELECT", () => {
@@ -258,16 +428,27 @@ describe("round trip", () => {
   const queries = [
     `${TABLE} REPLICATE TO (default, archive)`,
     `${TABLE} OWNED BY analysts REPLICATE TO NONE`,
+    `${TABLE} REPLICATE TO (archive) WITHOUT HA`,
     "CREATE MATERIALIZED VIEW mv AS (SELECT ts, max(price) FROM trades SAMPLE BY 1h) PARTITION BY DAY REPLICATE TO (archive)",
     "ALTER TABLE trades SET REPLICATION TO (archive)",
     "ALTER TABLE trades SET REPLICATION TO NONE",
+    "ALTER TABLE trades SET REPLICATION TO (archive) WITHOUT HA",
     "ALTER MATERIALIZED VIEW mv SET REPLICATION TO (default, archive)",
+    "ALTER MATERIALIZED VIEW mv SET REPLICATION TO (archive) WITHOUT HA",
     "CREATE REMOTE TABLE IF NOT EXISTS edge1_sensor FROM edge1 TABLE 'sensor' STORAGE POLICY(TO PARQUET 7d, DROP LOCAL 90d)",
+    "CREATE REMOTE TABLE edge1_sensor FROM edge1 TABLE 'sensor' OWNED BY analysts",
+    "ALTER TABLE edge1_sensor RESUME REMOTE FROM TABLE 'sensor'",
+    "ALTER TABLE edge1_sensor RESUME REMOTE FROM edge2 TABLE 'sensor' AT '2026-12-08T00:00:00Z'",
+    "ALTER TABLE edge1_sensor RESUME REMOTE FROM TABLE 'sensor' FROM LATEST",
+    "ALTER TABLE edge1_sensor RESUME REMOTE FROM TABLE 'sensor' FROM BACKUP",
     "RESTORE TABLE trades FROM archive AT '2026-12-01T13:59:00Z' AS trades_1359",
     "RESTORE TABLE trades FROM archive AT TXN 12345 AS trades_check REPLICATE TO (default, archive)",
     "RESTORE TABLE 'trades~3' FROM default AS trades_old",
+    "RESTORE TABLE sensor FROM edge1 AS sensor_copy REPLICATE TO (archive) WITHOUT HA OWNED BY analysts",
     "BACKUP DATABASE TO default",
     "BACKUP TABLE trades, audit_log TO archive",
+    "BACKUP FORGET INSTANCE 'door-echo-yoyo'",
+    "BACKUP FORGET INSTANCE 'replica-3' FROM archive",
   ]
   for (const query of queries) {
     it(`round-trips: ${query.slice(0, 64)}`, () => {
@@ -285,6 +466,12 @@ describe("autocomplete", () => {
     expect(getNextValidTokens(`${TABLE} `)).toContain("Replicate")
     expect(getNextValidTokens(`${TABLE} REPLICATE `)).toContain("To")
     expect(getNextValidTokens(`${TABLE} REPLICATE TO `)).toContain("None")
+    expect(getNextValidTokens(`${TABLE} REPLICATE TO (archive) `)).toContain(
+      "Without",
+    )
+    expect(
+      getNextValidTokens(`${TABLE} REPLICATE TO (archive) WITHOUT `),
+    ).toEqual(["Ha"])
     expect(getNextValidTokens("ALTER TABLE t SET ")).toContain("Replication")
     expect(getNextValidTokens("ALTER MATERIALIZED VIEW mv SET ")).toContain(
       "Replication",
@@ -293,6 +480,19 @@ describe("autocomplete", () => {
     expect(getNextValidTokens("CREATE REMOTE TABLE r FROM edge1 ")).toContain(
       "Table",
     )
+    expect(
+      getNextValidTokens("CREATE REMOTE TABLE r FROM edge1 TABLE 's' "),
+    ).toEqual(expect.arrayContaining(["Storage", "Owned"]))
+    expect(getNextValidTokens("ALTER TABLE t RESUME ")).toEqual(
+      expect.arrayContaining(["Remote", "Wal"]),
+    )
+    expect(getNextValidTokens("ALTER TABLE t RESUME REMOTE ")).toEqual(["From"])
+    expect(
+      getNextValidTokens("ALTER TABLE t RESUME REMOTE FROM TABLE 's' "),
+    ).toEqual(expect.arrayContaining(["At", "From"]))
+    expect(
+      getNextValidTokens("ALTER TABLE t RESUME REMOTE FROM TABLE 's' FROM "),
+    ).toEqual(expect.arrayContaining(["Latest", "Backup"]))
     expect(getNextValidTokens("")).toContain("Restore")
     expect(getNextValidTokens("RESTORE TABLE t FROM archive ")).toEqual(
       expect.arrayContaining(["At", "As"]),
@@ -303,5 +503,13 @@ describe("autocomplete", () => {
     expect(getNextValidTokens("BACKUP DATABASE ")).toContain("To")
     expect(getNextValidTokens("BACKUP DATABASE TO ")).toContain("Default")
     expect(getNextValidTokens("BACKUP TABLE t ")).toContain("To")
+    expect(getNextValidTokens("BACKUP ")).toContain("Forget")
+    expect(getNextValidTokens("BACKUP FORGET ")).toEqual(["Instance"])
+    expect(getNextValidTokens("BACKUP FORGET INSTANCE 'replica-3' ")).toContain(
+      "From",
+    )
+    expect(getNextValidTokens("RESTORE TABLE t FROM a AS t2 ")).toEqual(
+      expect.arrayContaining(["Replicate", "Owned"]),
+    )
   })
 })

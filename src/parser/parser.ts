@@ -229,6 +229,10 @@ import {
   Replicate,
   Replication,
   Restore,
+  Without,
+  Ha,
+  Forget,
+  Instance,
   Timeout,
   Expire,
   Cleanup,
@@ -2327,8 +2331,9 @@ class QuestDBParser extends CstParser {
   })
 
   // CREATE REMOTE TABLE [IF NOT EXISTS] t FROM source TABLE 'sourceTable'
-  //   [STORAGE POLICY(...)] (Enterprise EntSqlCompilerImpl.createRemoteTable).
-  // The columns come from the source table, so the statement lists none.
+  //   [STORAGE POLICY(...)] [OWNED BY owner], the last two in either order
+  // (Enterprise EntSqlCompilerImpl.createRemoteTable). The columns come from
+  // the source table, so the statement lists none.
   private createRemoteTableBody = this.RULE("createRemoteTableBody", () => {
     this.CONSUME(Remote)
     this.CONSUME(Table)
@@ -2343,6 +2348,12 @@ class QuestDBParser extends CstParser {
     this.CONSUME1(Table)
     this.CONSUME(StringLiteral)
     this.SUBRULE(this.optionalStoragePolicy)
+    this.OPTION1(() => {
+      this.CONSUME(Owned)
+      this.CONSUME(By)
+      this.SUBRULE1(this.stringOrIdentifier)
+    })
+    this.SUBRULE1(this.optionalStoragePolicy)
   })
 
   // REPLICATE TO { ( destination [, destination ...] ) | NONE } (Enterprise
@@ -2368,8 +2379,10 @@ class QuestDBParser extends CstParser {
     this.SUBRULE(this.replicationDestinations)
   })
 
-  // ( destination [, destination ...] ) | NONE. A destination is `default` or a
-  // replication location name, optionally quoted.
+  // ( destination [, destination ...] ) [WITHOUT HA] | NONE. A destination is
+  // `default` or a replication location name, optionally quoted. WITHOUT HA
+  // marks a list that leaves out `default` on a node with high availability
+  // (Enterprise EntSqlCompilerImpl.parseReplicationTarget).
   private replicationDestinations = this.RULE("replicationDestinations", () => {
     this.OR([
       { ALT: () => this.CONSUME(None) },
@@ -2382,6 +2395,10 @@ class QuestDBParser extends CstParser {
             this.SUBRULE1(this.stringOrIdentifier)
           })
           this.CONSUME(RParen)
+          this.OPTION(() => {
+            this.CONSUME(Without)
+            this.CONSUME(Ha)
+          })
         },
       },
     ])
@@ -3767,6 +3784,8 @@ class QuestDBParser extends CstParser {
           })
         },
       },
+      // RESUME REMOTE FROM [source] TABLE 'sourceTable' ... (Enterprise)
+      { ALT: () => this.SUBRULE(this.resumeRemoteAction) },
       // RESUME WAL [FROM TXN/TRANSACTION number]
       {
         ALT: () => {
@@ -4899,7 +4918,8 @@ class QuestDBParser extends CstParser {
   // ==========================================================================
 
   // BACKUP DATABASE [TO default] | BACKUP TABLE t [, t ...] [TO location] |
-  // BACKUP ABORT (Enterprise EntSqlCompilerImpl.compileBackup)
+  // BACKUP FORGET INSTANCE 'name' [FROM location] | BACKUP ABORT (Enterprise
+  // EntSqlCompilerImpl.compileBackup)
   private backupStatement = this.RULE("backupStatement", () => {
     this.CONSUME(Backup)
     this.OR([
@@ -4926,12 +4946,24 @@ class QuestDBParser extends CstParser {
           })
         },
       },
+      {
+        ALT: () => {
+          this.CONSUME(Forget)
+          this.CONSUME(Instance)
+          this.CONSUME(StringLiteral)
+          this.OPTION2(() => {
+            this.CONSUME(From)
+            this.SUBRULE1(this.stringOrIdentifier)
+          })
+        },
+      },
       { ALT: () => this.CONSUME(Abort) },
     ])
   })
 
   // RESTORE TABLE { t | 'name~id' } FROM location [AT { TXN n | 'timestamp' }]
-  //   AS newTable [REPLICATE TO ...] (Enterprise EntSqlCompilerImpl.compileRestore)
+  //   AS newTable [REPLICATE TO ...] [OWNED BY owner], the last two in either
+  //   order (Enterprise EntSqlCompilerImpl.compileRestore)
   private restoreTableStatement = this.RULE("restoreTableStatement", () => {
     this.CONSUME(Restore)
     this.CONSUME(Table)
@@ -4953,6 +4985,44 @@ class QuestDBParser extends CstParser {
     this.CONSUME(As)
     this.SUBRULE(this.stringOrQualifiedName)
     this.SUBRULE(this.optionalReplicateTo)
+    this.OPTION1(() => {
+      this.CONSUME(Owned)
+      this.CONSUME(By)
+      this.SUBRULE1(this.stringOrIdentifier)
+    })
+    this.SUBRULE1(this.optionalReplicateTo)
+  })
+
+  // RESUME REMOTE FROM [source] TABLE 'sourceTable'
+  //   [AT 'timestamp' | FROM LATEST | FROM BACKUP], an ALTER TABLE action on a
+  // remote table (Enterprise EntSqlCompilerImpl.compileAlterTableResumeRemote).
+  // Without a source the remote table keeps its current one.
+  private resumeRemoteAction = this.RULE("resumeRemoteAction", () => {
+    this.CONSUME(Resume)
+    this.CONSUME(Remote)
+    this.CONSUME(From)
+    this.OPTION(() => this.SUBRULE(this.stringOrIdentifier))
+    this.CONSUME(Table)
+    this.CONSUME(StringLiteral)
+    this.OPTION1(() => {
+      this.OR([
+        {
+          ALT: () => {
+            this.CONSUME(At)
+            this.CONSUME1(StringLiteral)
+          },
+        },
+        {
+          ALT: () => {
+            this.CONSUME1(From)
+            this.OR1([
+              { ALT: () => this.CONSUME(Latest) },
+              { ALT: () => this.CONSUME(Backup) },
+            ])
+          },
+        },
+      ])
+    })
   })
 
   // SWITCH ROLE TO { PRIMARY | REPLICA } [ TIMEOUT <ms> ]

@@ -8043,40 +8043,76 @@
     "query": "SELECT name, readOnly, isRemotelyServed\nFROM table_partitions('trades')\nWHERE isRemotelyServed AND readOnly = false"
   },
   {
-    "query": "CREATE TABLE quotes (ts TIMESTAMP, symbol SYMBOL, bid DOUBLE, ask DOUBLE)\n    TIMESTAMP(ts) PARTITION BY DAY"
+    "query": "-- high availability, plus a copy in archive\nCREATE TABLE trades (ts TIMESTAMP, symbol SYMBOL, price DOUBLE)\n    TIMESTAMP(ts) PARTITION BY DAY\n    REPLICATE TO (default, archive)"
   },
   {
-    "query": "CREATE TABLE trades (ts TIMESTAMP, symbol SYMBOL, price DOUBLE)\n    TIMESTAMP(ts) PARTITION BY DAY\n    REPLICATE TO (default, archive)"
+    "query": "-- archive only, without high availability\nCREATE TABLE audit_log (ts TIMESTAMP, principal SYMBOL, action VARCHAR)\n    TIMESTAMP(ts) PARTITION BY MONTH\n    REPLICATE TO (archive) WITHOUT HA"
   },
   {
-    "query": "CREATE TABLE audit_log (ts TIMESTAMP, principal SYMBOL, action VARCHAR)\n    TIMESTAMP(ts) PARTITION BY MONTH\n    REPLICATE TO (archive)"
-  },
-  {
-    "query": "CREATE TABLE scratch (ts TIMESTAMP, value DOUBLE)\n    TIMESTAMP(ts) PARTITION BY DAY\n    REPLICATE TO NONE"
-  },
-  {
-    "query": "ALTER TABLE trades SET REPLICATION TO (archive)"
-  },
-  {
-    "query": "CREATE REMOTE TABLE edge1_sensor FROM edge1 TABLE 'sensor'\n    STORAGE POLICY(TO PARQUET 7d, DROP LOCAL 90d)"
+    "query": "-- stays on the primary\nCREATE TABLE scratch (ts TIMESTAMP, value DOUBLE)\n    TIMESTAMP(ts) PARTITION BY DAY\n    REPLICATE TO NONE"
   },
   {
     "query": "ALTER TABLE trades SET REPLICATION TO (default, archive)"
   },
   {
-    "query": "ALTER TABLE trades SET REPLICATION TO NONE"
+    "query": "CREATE REMOTE TABLE edge1_sensor FROM edge1 TABLE 'sensor'\n    STORAGE POLICY(TO PARQUET 7d, TO REMOTE 30d, DROP LOCAL 90d)"
   },
   {
-    "query": "SELECT table_name, replicate_to FROM tables() WHERE table_name = 'trades'"
+    "query": "BACKUP FORGET INSTANCE 'door-echo-yoyo'"
+  },
+  {
+    "query": "SELECT table_name, source, state, source_lag_txn, error_message\nFROM remote_tables()\nWHERE state <> 'FOLLOWING' OR source_lag_txn > 1000"
+  },
+  {
+    "query": "SELECT name, status, pending_wal_bytes, last_error\nFROM replication_locations()\nWHERE role IN ('ha', 'destination')\n  AND (status <> 'ACTIVE' OR pending_wal_bytes > 1000000000)"
+  },
+  {
+    "query": "SELECT table_name, replication_state\nFROM tables()\nWHERE walEnabled AND replicate_to IS NULL AND remote_source IS NULL"
   },
   {
     "query": "ALTER MATERIALIZED VIEW trades_ohlc_1h SET REPLICATION TO (default, archive)"
   },
   {
-    "query": "SELECT table_name, remote_source, remote_table\nFROM tables()\nWHERE remote_source IS NOT NULL"
+    "query": "ALTER TABLE edge1_sensor RESUME REMOTE FROM TABLE 'sensor' FROM BACKUP"
   },
   {
-    "query": "CREATE REMOTE TABLE 'edge1_sensor' FROM edge1 TABLE 'sensor'\nSTORAGE POLICY(TO PARQUET 1 WEEK, DROP LOCAL 90 DAYS)"
+    "query": "ALTER TABLE edge1_sensor RESUME REMOTE FROM TABLE 'sensor'\n    AT '2026-12-08T00:00:00Z'"
+  },
+  {
+    "query": "ALTER TABLE edge1_sensor RESUME REMOTE FROM TABLE 'sensor' FROM LATEST"
+  },
+  {
+    "query": "SELECT table_name, state, last_source_txn, gap_from_ts, gap_to_ts\nFROM remote_tables()\nWHERE table_name = 'edge1_sensor'"
+  },
+  {
+    "query": "ALTER TABLE trades SET REPLICATION TO (default)"
+  },
+  {
+    "query": "ALTER TABLE trades SET REPLICATION TO (archive) WITHOUT HA"
+  },
+  {
+    "query": "ALTER TABLE trades SET REPLICATION TO NONE"
+  },
+  {
+    "query": "SELECT table_name, replicate_to, replication_state\nFROM tables()\nWHERE table_name = 'trades'"
+  },
+  {
+    "query": "BACKUP FORGET INSTANCE 'replica-3'"
+  },
+  {
+    "query": "BACKUP TABLE trades, audit_log TO archive"
+  },
+  {
+    "query": "SELECT status, progress_percent, location\nFROM backups()\nORDER BY start_ts DESC\nLIMIT 1"
+  },
+  {
+    "query": "SELECT table_name, source, state, source_lag_txn, error_message\nFROM remote_tables()"
+  },
+  {
+    "query": "CREATE TABLE trades (\n  ts TIMESTAMP,\n  symbol SYMBOL,\n  price DOUBLE\n) TIMESTAMP(ts) PARTITION BY DAY\nREPLICATE TO (default, archive)"
+  },
+  {
+    "query": "CREATE TABLE audit_log (\n  ts TIMESTAMP,\n  principal SYMBOL,\n  action VARCHAR\n) TIMESTAMP(ts) PARTITION BY MONTH\nREPLICATE TO (archive) WITHOUT HA"
   },
   {
     "query": "RESTORE TABLE 'trades~3' FROM default AT TXN 12345 AS trades_old"
@@ -8088,19 +8124,7 @@
     "query": "RESTORE TABLE trades FROM archive AT TXN 12345 AS trades_check\n    REPLICATE TO NONE"
   },
   {
-    "query": "RENAME TABLE trades_1359 TO trades"
-  },
-  {
-    "query": "CREATE TABLE audit_log (\n  ts TIMESTAMP,\n  principal SYMBOL,\n  action VARCHAR\n) TIMESTAMP(ts) PARTITION BY MONTH\nREPLICATE TO (default, archive)"
-  },
-  {
-    "query": "BACKUP TABLE trades, audit_log TO archive"
-  },
-  {
-    "query": "SELECT status, progress_percent, location\nFROM backups()\nORDER BY start_ts DESC\nLIMIT 1"
-  },
-  {
-    "query": "SELECT table_name\nFROM tables()\nWHERE walEnabled AND replicate_to IS NULL AND remote_source IS NULL"
+    "query": "RESTORE TABLE sensor FROM edge1 AS edge1_sensor_copy REPLICATE TO NONE"
   },
   {
     "query": "CREATE TABLE 'trades' (\n    ts TIMESTAMP,\n    symbol SYMBOL,\n    price DOUBLE\n) timestamp(ts) PARTITION BY DAY\nREPLICATE TO (archive, default)"

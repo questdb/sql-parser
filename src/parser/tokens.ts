@@ -445,6 +445,11 @@ export const IDENTIFIER_KEYWORD_NAMES = new globalThis.Set([
   "Replicate",
   "Replication",
   "Restore",
+  // REPLICATE TO (...) WITHOUT HA and BACKUP FORGET INSTANCE (Enterprise)
+  "Without",
+  "Ha",
+  "Forget",
+  "Instance",
   "Timeout",
   "Expire",
   "Cleanup",
@@ -932,6 +937,10 @@ export const Replica = getToken("Replica")
 export const Replicate = getToken("Replicate")
 export const Replication = getToken("Replication")
 export const Restore = getToken("Restore")
+export const Without = getToken("Without")
+export const Ha = getToken("Ha")
+export const Forget = getToken("Forget")
+export const Instance = getToken("Instance")
 export const Timeout = getToken("Timeout")
 export const Expire = getToken("Expire")
 export const Cleanup = getToken("Cleanup")
