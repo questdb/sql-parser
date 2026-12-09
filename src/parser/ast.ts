@@ -17,6 +17,7 @@ export type Statement =
   | UpdateStatement
   | CreateTableStatement
   | CreateMaterializedViewStatement
+  | CreateRemoteTableStatement
   | CreateLiveViewStatement
   | CreateUserStatement
   | CreateGroupStatement
@@ -62,6 +63,7 @@ export type Statement =
   | RefreshMaterializedViewStatement
   | PivotStatement
   | BackupStatement
+  | RestoreTableStatement
   | SwitchStatement
   | AlterGroupStatement
   | CompileViewStatement
@@ -194,6 +196,8 @@ export interface CreateTableStatement extends AstNode {
   withParams?: TableParam[]
   volume?: string
   ownedBy?: string
+  /** Enterprise REPLICATE TO */
+  replicateTo?: ReplicationTarget
   dedupKeys?: string[]
   /** DEDUP UPSERT | SKIP KEYS(...) mode; set whenever dedupKeys is */
   dedupMode?: DedupMode
@@ -287,7 +291,22 @@ export interface CreateMaterializedViewStatement extends AstNode {
   storagePolicy?: StoragePolicy
   volume?: string
   ownedBy?: string
+  /** Enterprise REPLICATE TO */
+  replicateTo?: ReplicationTarget
   expireRows?: ExpireRowsClause
+}
+
+/** Enterprise: CREATE REMOTE TABLE, a read-only table that follows a source table */
+export interface CreateRemoteTableStatement extends AstNode {
+  type: "createRemoteTable"
+  table: QualifiedName
+  ifNotExists?: boolean
+  /** The replication location the source table is in */
+  source: string
+  /** The source table's name or directory, as the string literal holds it */
+  sourceTable: string
+  storagePolicy?: StoragePolicy
+  ownedBy?: string
 }
 
 // LIVE VIEWS (#6939)
@@ -434,6 +453,7 @@ export type AlterMaterializedViewAction =
   | AlterMaterializedViewDropStoragePolicy
   | AlterMaterializedViewEnableStoragePolicy
   | AlterMaterializedViewDisableStoragePolicy
+  | SetReplicationAction
 
 export interface AlterMaterializedViewAddIndex {
   actionType: "addIndex"
@@ -603,12 +623,14 @@ export type AlterTableAction =
   | SetTypeWalAction
   | SuspendWalAction
   | ResumeWalAction
+  | ResumeRemoteAction
   | RebaseWalAction
   | ConvertPartitionAction
   | SetStoragePolicyAction
   | DropStoragePolicyAction
   | EnableStoragePolicyAction
   | DisableStoragePolicyAction
+  | SetReplicationAction
 
 export interface AddColumnAction {
   actionType: "addColumn"
@@ -720,6 +742,22 @@ export interface SetTableFormatAction {
   format: "parquet" | "native"
 }
 
+/**
+ * Enterprise: where a table replicates, as REPLICATE TO and SET REPLICATION TO
+ * write it: ( destination [, ...] ) [WITHOUT HA] | NONE
+ */
+export interface ReplicationTarget {
+  /** Destination names, empty for NONE */
+  destinations: string[]
+  /** WITHOUT HA: the list leaves out `default` on purpose */
+  withoutHa?: boolean
+}
+
+/** Enterprise: SET REPLICATION TO (...) [WITHOUT HA] | NONE, on a table or materialized view */
+export interface SetReplicationAction extends ReplicationTarget {
+  actionType: "setReplication"
+}
+
 export interface SetStoragePolicyAction {
   actionType: "setStoragePolicy"
   policy: StoragePolicy
@@ -763,6 +801,22 @@ export interface ResumeWalAction {
   actionType: "resumeWal"
   fromTxn?: number
   fromTransaction?: number
+}
+
+/**
+ * Enterprise: RESUME REMOTE FROM [source] TABLE 'sourceTable'
+ * [AT 'timestamp' | FROM LATEST | FROM BACKUP], on a remote table
+ */
+export interface ResumeRemoteAction {
+  actionType: "resumeRemote"
+  /** The replication location to follow; absent keeps the current one */
+  source?: string
+  /** The source table's name, as the string literal holds it */
+  sourceTable: string
+  /** AT 'timestamp': follow from the first source transaction committed then */
+  atTimestamp?: string
+  /** FROM LATEST or FROM BACKUP */
+  from?: "latest" | "backup"
 }
 
 export interface RebaseWalAction {
@@ -1082,8 +1136,31 @@ export interface RefreshMaterializedViewStatement extends AstNode {
 
 export interface BackupStatement extends AstNode {
   type: "backup"
-  action: "database" | "table" | "abort"
-  table?: QualifiedName
+  action: "database" | "table" | "forgetInstance" | "abort"
+  /** The tables of BACKUP TABLE */
+  tables?: QualifiedName[]
+  /** BACKUP DATABASE TO default, or the location of BACKUP TABLE ... TO */
+  to?: string
+  /** The backup instance name of BACKUP FORGET INSTANCE */
+  instanceName?: string
+  /** The location of BACKUP FORGET INSTANCE ... FROM */
+  from?: string
+}
+
+/** Enterprise: RESTORE TABLE, an online restore of one table into a new one */
+export interface RestoreTableStatement extends AstNode {
+  type: "restoreTable"
+  /** The table's name, or its directory such as 'trades~3' */
+  table: QualifiedName
+  /** The replication location to restore from */
+  from: string
+  /** AT TXN n */
+  atTxn?: number
+  /** AT 'timestamp' */
+  atTimestamp?: string
+  as: QualifiedName
+  replicateTo?: ReplicationTarget
+  ownedBy?: string
 }
 
 // Enterprise role and cold-storage role switching.

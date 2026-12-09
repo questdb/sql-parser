@@ -82,6 +82,8 @@ function statementToSql(stmt: AST.Statement): string {
       return pivotToSql(stmt)
     case "createMaterializedView":
       return createMaterializedViewToSql(stmt)
+    case "createRemoteTable":
+      return createRemoteTableToSql(stmt)
     case "alterMaterializedView":
       return alterMaterializedViewToSql(stmt)
     case "dropMaterializedView":
@@ -157,6 +159,8 @@ function statementToSql(stmt: AST.Statement): string {
       return copyToToSql(stmt)
     case "backup":
       return backupToSql(stmt)
+    case "restoreTable":
+      return restoreTableToSql(stmt)
     case "switch":
       return switchToSql(stmt)
     case "alterGroup":
@@ -814,7 +818,31 @@ function createTableToSql(stmt: AST.CreateTableStatement): string {
   if (stmt.ownedBy) {
     parts.push(`OWNED BY ${escapeIdentifier(stmt.ownedBy)}`)
   }
+  if (stmt.replicateTo) parts.push(replicateToSql(stmt.replicateTo))
 
+  return parts.join(" ")
+}
+
+// REPLICATE TO (a, b) | REPLICATE TO NONE
+function replicateToSql(target: AST.ReplicationTarget): string {
+  return `REPLICATE TO ${replicationTargetToSql(target)}`
+}
+
+// (a, b) [WITHOUT HA] | NONE
+function replicationTargetToSql(target: AST.ReplicationTarget): string {
+  if (target.destinations.length === 0) return "NONE"
+  const list = `(${target.destinations.map(escapeIdentifier).join(", ")})`
+  return target.withoutHa ? `${list} WITHOUT HA` : list
+}
+
+function createRemoteTableToSql(stmt: AST.CreateRemoteTableStatement): string {
+  const parts: string[] = ["CREATE REMOTE TABLE"]
+  if (stmt.ifNotExists) parts.push("IF NOT EXISTS")
+  parts.push(qualifiedNameToSql(stmt.table))
+  parts.push(`FROM ${escapeIdentifier(stmt.source)}`)
+  parts.push(`TABLE ${escapeString(stmt.sourceTable)}`)
+  if (stmt.storagePolicy) parts.push(storagePolicyToSql(stmt.storagePolicy))
+  if (stmt.ownedBy) parts.push(`OWNED BY ${escapeIdentifier(stmt.ownedBy)}`)
   return parts.join(" ")
 }
 
@@ -1131,6 +1159,21 @@ function alterTableToSql(stmt: AST.AlterTableStatement): string {
       }
       break
     }
+    case "resumeRemote": {
+      parts.push("RESUME REMOTE FROM")
+      if (action.source !== undefined) {
+        parts.push(escapeIdentifier(action.source))
+      }
+      parts.push(`TABLE ${escapeString(action.sourceTable)}`)
+      if (action.atTimestamp !== undefined) {
+        parts.push(`AT ${escapeString(action.atTimestamp)}`)
+      } else if (action.from === "latest") {
+        parts.push("FROM LATEST")
+      } else if (action.from === "backup") {
+        parts.push("FROM BACKUP")
+      }
+      break
+    }
     case "rebaseWal": {
       parts.push("REBASE WAL")
       if (action.targetDir != null) {
@@ -1164,6 +1207,9 @@ function alterTableToSql(stmt: AST.AlterTableStatement): string {
     case "setStoragePolicy":
       parts.push("SET")
       parts.push(storagePolicyToSql(action.policy))
+      break
+    case "setReplication":
+      parts.push(`SET REPLICATION TO ${replicationTargetToSql(action)}`)
       break
     case "dropStoragePolicy":
       parts.push("DROP STORAGE POLICY")
@@ -1408,6 +1454,7 @@ function createMaterializedViewToSql(
   if (stmt.expireRows) parts.push(expireRowsClauseToSql(stmt.expireRows))
   if (stmt.volume) parts.push(`IN VOLUME ${escapeIdentifier(stmt.volume)}`)
   if (stmt.ownedBy) parts.push(`OWNED BY ${escapeIdentifier(stmt.ownedBy)}`)
+  if (stmt.replicateTo) parts.push(replicateToSql(stmt.replicateTo))
   return parts.join(" ")
 }
 
@@ -1489,6 +1536,9 @@ function alterMaterializedViewToSql(
     case "setStoragePolicy":
       parts.push("SET")
       parts.push(storagePolicyToSql(action.policy))
+      break
+    case "setReplication":
+      parts.push(`SET REPLICATION TO ${replicationTargetToSql(action)}`)
       break
     case "dropStoragePolicy":
       parts.push("DROP STORAGE POLICY")
@@ -1626,9 +1676,41 @@ function alterGroupToSql(stmt: AST.AlterGroupStatement): string {
 }
 
 function backupToSql(stmt: AST.BackupStatement): string {
-  if (stmt.action === "database") return "BACKUP DATABASE"
+  if (stmt.action === "database") {
+    return stmt.to ? "BACKUP DATABASE TO default" : "BACKUP DATABASE"
+  }
   if (stmt.action === "abort") return "BACKUP ABORT"
-  return `BACKUP TABLE ${qualifiedNameToSql(stmt.table!)}`
+  if (stmt.action === "forgetInstance") {
+    let s = `BACKUP FORGET INSTANCE ${escapeString(stmt.instanceName!)}`
+    if (stmt.from) s += ` FROM ${escapeIdentifier(stmt.from)}`
+    return s
+  }
+  let s = `BACKUP TABLE ${(stmt.tables ?? []).map(qualifiedNameToSql).join(", ")}`
+  if (stmt.to) s += ` TO ${escapeIdentifier(stmt.to)}`
+  return s
+}
+
+function restoreTableToSql(stmt: AST.RestoreTableStatement): string {
+  const parts: string[] = [
+    `RESTORE TABLE ${restoreTableNameToSql(stmt.table)}`,
+    `FROM ${escapeIdentifier(stmt.from)}`,
+  ]
+  if (stmt.atTxn !== undefined) parts.push(`AT TXN ${stmt.atTxn}`)
+  else if (stmt.atTimestamp !== undefined)
+    parts.push(`AT ${escapeString(stmt.atTimestamp)}`)
+  parts.push(`AS ${qualifiedNameToSql(stmt.as)}`)
+  if (stmt.replicateTo) parts.push(replicateToSql(stmt.replicateTo))
+  if (stmt.ownedBy) parts.push(`OWNED BY ${escapeIdentifier(stmt.ownedBy)}`)
+  return parts.join(" ")
+}
+
+// A table directory such as trades~3 must be quoted; the server takes it as a
+// string literal ('trades~3').
+function restoreTableNameToSql(name: AST.QualifiedName): string {
+  if (name.parts.length === 1 && name.parts[0].includes("~")) {
+    return escapeString(name.parts[0])
+  }
+  return qualifiedNameToSql(name)
 }
 
 function switchToSql(stmt: AST.SwitchStatement): string {

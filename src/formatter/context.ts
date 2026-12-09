@@ -19,6 +19,9 @@ const selectStarters: ReadonlySet<string> = new Set([
   "QuotedIdentifier",
   "Compact",
   "Residual",
+  "Replicate",
+  "Replication",
+  "Restore",
   "LParen",
 ])
 
@@ -36,11 +39,13 @@ export const detectStatementKind = (tokens: StreamToken[]): StatementKind => {
   const [first, second] = names
 
   if (first === undefined || first === null) return "other"
+  // RESTORE TABLE is a statement; RESTORE alone is a table name
+  if (first === "Restore" && second === "Table") return "other"
   if (selectStarters.has(first)) return "select"
   if (first === "Insert") return "insert"
   if (first === "Update") return "update"
   if (first === "Create") {
-    if (second === "Table") return "createTable"
+    if (second === "Table" || second === "Remote") return "createTable"
     if (second === "Materialized") return "createMaterializedView"
     if (second === "Live") return "createLiveView"
   }

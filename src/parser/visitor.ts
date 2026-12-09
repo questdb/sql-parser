@@ -71,6 +71,7 @@ import type {
   CreateMaterializedViewBodyCstChildren,
   CreateServiceAccountStatementCstChildren,
   CreateStatementCstChildren,
+  CreateRemoteTableBodyCstChildren,
   CreateTableBodyCstChildren,
   CreateUserStatementCstChildren,
   CreateViewBodyCstChildren,
@@ -236,6 +237,12 @@ import type {
   NamedWindowCstChildren,
   WithClauseCstChildren,
   WithStatementCstChildren,
+  OptionalReplicateToCstChildren,
+  ReplicateToClauseCstChildren,
+  ReplicationDestinationsCstChildren,
+  RestoreTableStatementCstChildren,
+  ResumeRemoteActionCstChildren,
+  SetReplicationClauseCstChildren,
 } from "./cst-types"
 
 type FromToClauseResult = { from?: AST.Expression; to?: AST.Expression }
@@ -461,6 +468,9 @@ class QuestDBVisitor extends BaseVisitor {
     }
     if (ctx.backupStatement) {
       return this.visit(ctx.backupStatement) as AST.BackupStatement
+    }
+    if (ctx.restoreTableStatement) {
+      return this.visit(ctx.restoreTableStatement) as AST.RestoreTableStatement
     }
     if (ctx.switchStatement) {
       return this.visit(ctx.switchStatement) as AST.SwitchStatement
@@ -1505,6 +1515,11 @@ class QuestDBVisitor extends BaseVisitor {
         ctx.createMaterializedViewBody,
       ) as AST.CreateMaterializedViewStatement
     }
+    if (ctx.createRemoteTableBody) {
+      return this.visit(
+        ctx.createRemoteTableBody,
+      ) as AST.CreateRemoteTableStatement
+    }
     if (ctx.createLiveViewBody) {
       return this.visit(ctx.createLiveViewBody) as AST.CreateLiveViewStatement
     }
@@ -1642,6 +1657,8 @@ class QuestDBVisitor extends BaseVisitor {
     if (ctx.Owned && ctx.stringOrIdentifier) {
       result.ownedBy = this.visit(ctx.stringOrIdentifier) as string
     }
+    const replicateTo = this.optionalReplicateToList(ctx.optionalReplicateTo)
+    if (replicateTo) result.replicateTo = replicateTo
 
     if (ctx.dedupClause) {
       const dedup = this.visit(ctx.dedupClause) as DedupModeKeys
@@ -1661,6 +1678,71 @@ class QuestDBVisitor extends BaseVisitor {
       }
     }
 
+    return result
+  }
+
+  // The REPLICATE TO of a statement that accepts it before and after OWNED BY
+  private optionalReplicateToList(
+    nodes: CstNode[] | undefined,
+  ): AST.ReplicationTarget | undefined {
+    for (const node of nodes ?? []) {
+      const target = this.visit(node) as AST.ReplicationTarget | undefined
+      if (target) return target
+    }
+    return undefined
+  }
+
+  optionalReplicateTo(
+    ctx: OptionalReplicateToCstChildren,
+  ): AST.ReplicationTarget | undefined {
+    return ctx.replicateToClause
+      ? (this.visit(ctx.replicateToClause) as AST.ReplicationTarget)
+      : undefined
+  }
+
+  replicateToClause(ctx: ReplicateToClauseCstChildren): AST.ReplicationTarget {
+    return this.visit(ctx.replicationDestinations) as AST.ReplicationTarget
+  }
+
+  setReplicationClause(
+    ctx: SetReplicationClauseCstChildren,
+  ): AST.ReplicationTarget {
+    return this.visit(ctx.replicationDestinations) as AST.ReplicationTarget
+  }
+
+  replicationDestinations(
+    ctx: ReplicationDestinationsCstChildren,
+  ): AST.ReplicationTarget {
+    const result: AST.ReplicationTarget = {
+      destinations: (ctx.stringOrIdentifier ?? []).map(
+        (node) => this.visit(node) as string,
+      ),
+    }
+    if (ctx.Without) result.withoutHa = true
+    return result
+  }
+
+  createRemoteTableBody(
+    ctx: CreateRemoteTableBodyCstChildren,
+  ): AST.CreateRemoteTableStatement {
+    const result: AST.CreateRemoteTableStatement = {
+      type: "createRemoteTable",
+      table: this.visit(ctx.stringOrQualifiedName) as AST.QualifiedName,
+      source: this.visit(ctx.stringOrIdentifier) as string,
+      sourceTable: unquoteSingle(ctx.StringLiteral[0].image),
+    }
+    if (ctx.If) result.ifNotExists = true
+    // STORAGE POLICY comes before or after OWNED BY
+    for (const node of ctx.optionalStoragePolicy ?? []) {
+      const policy = this.visit(node) as AST.StoragePolicy | undefined
+      if (policy) {
+        result.storagePolicy = policy
+        break
+      }
+    }
+    if (ctx.Owned) {
+      result.ownedBy = this.visit(ctx.stringOrIdentifier[1]) as string
+    }
     return result
   }
 
@@ -2183,6 +2265,8 @@ class QuestDBVisitor extends BaseVisitor {
     if (ctx.Owned && ctx.stringOrIdentifier) {
       result.ownedBy = this.visit(ctx.stringOrIdentifier) as string
     }
+    const replicateTo = this.optionalReplicateToList(ctx.optionalReplicateTo)
+    if (replicateTo) result.replicateTo = replicateTo
     if (ctx.optionalExpireRows) {
       const er = this.visit(ctx.optionalExpireRows) as
         | AST.ExpireRowsClause
@@ -2571,6 +2655,13 @@ class QuestDBVisitor extends BaseVisitor {
   alterMaterializedViewAction(
     ctx: AlterMaterializedViewActionCstChildren,
   ): AST.AlterMaterializedViewAction {
+    // SET REPLICATION TO (...) [WITHOUT HA] | NONE
+    if (ctx.setReplicationClause) {
+      return {
+        actionType: "setReplication",
+        ...(this.visit(ctx.setReplicationClause) as AST.ReplicationTarget),
+      }
+    }
     // SET STORAGE POLICY(...) — must come before generic SET branches below
     if (ctx.Set && ctx.storagePolicy) {
       return {
@@ -2940,6 +3031,16 @@ class QuestDBVisitor extends BaseVisitor {
     // COMPACT CANCEL / COMPACT [BASE | RESIDUAL] PARTITION
     if (ctx.alterTableCompactAction) {
       return this.visit(ctx.alterTableCompactAction) as AST.AlterTableAction
+    }
+    if (ctx.resumeRemoteAction) {
+      return this.visit(ctx.resumeRemoteAction) as AST.ResumeRemoteAction
+    }
+    // SET REPLICATION TO (...) [WITHOUT HA] | NONE
+    if (ctx.setReplicationClause) {
+      return {
+        actionType: "setReplication",
+        ...(this.visit(ctx.setReplicationClause) as AST.ReplicationTarget),
+      }
     }
     // SET STORAGE POLICY(...) — must come before generic SET branches below
     if (ctx.Set && ctx.storagePolicy) {
@@ -3846,16 +3947,77 @@ class QuestDBVisitor extends BaseVisitor {
 
   backupStatement(ctx: BackupStatementCstChildren): AST.BackupStatement {
     if (ctx.Database) {
-      return { type: "backup", action: "database" }
+      const result: AST.BackupStatement = { type: "backup", action: "database" }
+      if (ctx.Default) result.to = "default"
+      return result
     }
     if (ctx.Abort) {
       return { type: "backup", action: "abort" }
     }
-    return {
+    if (ctx.Forget) {
+      const result: AST.BackupStatement = {
+        type: "backup",
+        action: "forgetInstance",
+        instanceName: unquoteSingle(ctx.StringLiteral![0].image),
+      }
+      if (ctx.stringOrIdentifier) {
+        result.from = this.visit(ctx.stringOrIdentifier) as string
+      }
+      return result
+    }
+    const result: AST.BackupStatement = {
       type: "backup",
       action: "table",
-      table: this.visit(ctx.tableName!) as AST.QualifiedName,
+      tables: (ctx.tableName ?? []).map(
+        (node) => this.visit(node) as AST.QualifiedName,
+      ),
     }
+    if (ctx.stringOrIdentifier) {
+      result.to = this.visit(ctx.stringOrIdentifier) as string
+    }
+    return result
+  }
+
+  restoreTableStatement(
+    ctx: RestoreTableStatementCstChildren,
+  ): AST.RestoreTableStatement {
+    const result: AST.RestoreTableStatement = {
+      type: "restoreTable",
+      table: this.visit(ctx.tableNameOrString) as AST.QualifiedName,
+      from: this.visit(ctx.stringOrIdentifier) as string,
+      as: this.visit(ctx.stringOrQualifiedName) as AST.QualifiedName,
+    }
+    if (ctx.NumberLiteral) {
+      result.atTxn = parseInt(ctx.NumberLiteral[0].image, 10)
+    } else if (ctx.StringLiteral) {
+      result.atTimestamp = unquoteSingle(ctx.StringLiteral[0].image)
+    }
+    const replicateTo = this.optionalReplicateToList(ctx.optionalReplicateTo)
+    if (replicateTo) result.replicateTo = replicateTo
+    if (ctx.Owned) {
+      result.ownedBy = this.visit(ctx.stringOrIdentifier[1]) as string
+    }
+    return result
+  }
+
+  resumeRemoteAction(
+    ctx: ResumeRemoteActionCstChildren,
+  ): AST.ResumeRemoteAction {
+    const result: AST.ResumeRemoteAction = {
+      actionType: "resumeRemote",
+      sourceTable: unquoteSingle(ctx.StringLiteral[0].image),
+    }
+    if (ctx.stringOrIdentifier) {
+      result.source = this.visit(ctx.stringOrIdentifier) as string
+    }
+    if (ctx.At) {
+      result.atTimestamp = unquoteSingle(ctx.StringLiteral[1].image)
+    } else if (ctx.Latest) {
+      result.from = "latest"
+    } else if (ctx.Backup) {
+      result.from = "backup"
+    }
+    return result
   }
 
   switchStatement(ctx: SwitchStatementCstChildren): AST.SwitchStatement {

@@ -50,6 +50,7 @@ export type StatementCstChildren = {
   refreshMaterializedViewStatement?: RefreshMaterializedViewStatementCstNode[];
   pivotStatement?: PivotStatementCstNode[];
   backupStatement?: BackupStatementCstNode[];
+  restoreTableStatement?: RestoreTableStatementCstNode[];
   switchStatement?: SwitchStatementCstNode[];
   compileViewStatement?: CompileViewStatementCstNode[];
   implicitSelectStatement?: ImplicitSelectStatementCstNode[];
@@ -824,6 +825,7 @@ export type CreateStatementCstChildren = {
   Create: IToken[];
   createTableBody?: CreateTableBodyCstNode[];
   createMaterializedViewBody?: CreateMaterializedViewBodyCstNode[];
+  createRemoteTableBody?: CreateRemoteTableBodyCstNode[];
   createLiveViewBody?: CreateLiveViewBodyCstNode[];
   createViewBody?: CreateViewBodyCstNode[];
   createUserStatement?: CreateUserStatementCstNode[];
@@ -898,8 +900,75 @@ export type CreateTableBodyCstChildren = {
   StringLiteral?: IToken[];
   identifier?: IdentifierCstNode[];
   dedupClause?: DedupClauseCstNode[];
+  optionalReplicateTo: (OptionalReplicateToCstNode)[];
   Owned?: IToken[];
   stringOrIdentifier?: StringOrIdentifierCstNode[];
+};
+
+export interface CreateRemoteTableBodyCstNode extends CstNode {
+  name: "createRemoteTableBody";
+  children: CreateRemoteTableBodyCstChildren;
+}
+
+export type CreateRemoteTableBodyCstChildren = {
+  Remote: IToken[];
+  Table: (IToken)[];
+  If?: IToken[];
+  Not?: IToken[];
+  Exists?: IToken[];
+  stringOrQualifiedName: StringOrQualifiedNameCstNode[];
+  From: IToken[];
+  stringOrIdentifier: (StringOrIdentifierCstNode)[];
+  StringLiteral: IToken[];
+  optionalStoragePolicy: (OptionalStoragePolicyCstNode)[];
+  Owned?: IToken[];
+  By?: IToken[];
+};
+
+export interface ReplicateToClauseCstNode extends CstNode {
+  name: "replicateToClause";
+  children: ReplicateToClauseCstChildren;
+}
+
+export type ReplicateToClauseCstChildren = {
+  Replicate: IToken[];
+  To: IToken[];
+  replicationDestinations: ReplicationDestinationsCstNode[];
+};
+
+export interface OptionalReplicateToCstNode extends CstNode {
+  name: "optionalReplicateTo";
+  children: OptionalReplicateToCstChildren;
+}
+
+export type OptionalReplicateToCstChildren = {
+  replicateToClause?: ReplicateToClauseCstNode[];
+};
+
+export interface SetReplicationClauseCstNode extends CstNode {
+  name: "setReplicationClause";
+  children: SetReplicationClauseCstChildren;
+}
+
+export type SetReplicationClauseCstChildren = {
+  Replication: IToken[];
+  To: IToken[];
+  replicationDestinations: ReplicationDestinationsCstNode[];
+};
+
+export interface ReplicationDestinationsCstNode extends CstNode {
+  name: "replicationDestinations";
+  children: ReplicationDestinationsCstChildren;
+}
+
+export type ReplicationDestinationsCstChildren = {
+  None?: IToken[];
+  LParen?: IToken[];
+  stringOrIdentifier?: (StringOrIdentifierCstNode)[];
+  Comma?: IToken[];
+  RParen?: IToken[];
+  Without?: IToken[];
+  Ha?: IToken[];
 };
 
 export interface TableFormatKindCstNode extends CstNode {
@@ -1068,6 +1137,7 @@ export type CreateMaterializedViewBodyCstChildren = {
   Volume?: IToken[];
   StringLiteral?: IToken[];
   identifier?: IdentifierCstNode[];
+  optionalReplicateTo: (OptionalReplicateToCstNode)[];
   Owned?: IToken[];
   By?: IToken[];
   stringOrIdentifier?: StringOrIdentifierCstNode[];
@@ -1692,12 +1762,14 @@ export type AlterTableActionCstChildren = {
   Wal?: (IToken)[];
   storagePolicy?: StoragePolicyCstNode[];
   tableFormatKind?: TableFormatKindCstNode[];
+  setReplicationClause?: SetReplicationClauseCstNode[];
   dedupKeyword?: DedupKeywordCstNode[];
   Disable?: (IToken)[];
   Enable?: (IToken)[];
   dedupModeKeys?: DedupModeKeysCstNode[];
   Suspend?: IToken[];
   With?: IToken[];
+  resumeRemoteAction?: ResumeRemoteActionCstNode[];
   Resume?: IToken[];
   From?: IToken[];
   Txn?: IToken[];
@@ -1861,6 +1933,7 @@ export type AlterMaterializedViewActionCstChildren = {
   materializedViewPeriod?: MaterializedViewPeriodCstNode[];
   storagePolicy?: StoragePolicyCstNode[];
   expireRowsClause?: ExpireRowsClauseCstNode[];
+  setReplicationClause?: SetReplicationClauseCstNode[];
   Resume?: IToken[];
   Wal?: (IToken)[];
   From?: IToken[];
@@ -2378,9 +2451,56 @@ export interface BackupStatementCstNode extends CstNode {
 export type BackupStatementCstChildren = {
   Backup: IToken[];
   Database?: IToken[];
+  To?: (IToken)[];
+  Default?: IToken[];
   Table?: IToken[];
-  tableName?: TableNameCstNode[];
+  tableName?: (TableNameCstNode)[];
+  Comma?: IToken[];
+  stringOrIdentifier?: (StringOrIdentifierCstNode)[];
+  Forget?: IToken[];
+  Instance?: IToken[];
+  StringLiteral?: IToken[];
+  From?: IToken[];
   Abort?: IToken[];
+};
+
+export interface RestoreTableStatementCstNode extends CstNode {
+  name: "restoreTableStatement";
+  children: RestoreTableStatementCstChildren;
+}
+
+export type RestoreTableStatementCstChildren = {
+  Restore: IToken[];
+  Table: IToken[];
+  tableNameOrString: TableNameOrStringCstNode[];
+  From: IToken[];
+  stringOrIdentifier: (StringOrIdentifierCstNode)[];
+  At?: IToken[];
+  Txn?: IToken[];
+  NumberLiteral?: IToken[];
+  StringLiteral?: IToken[];
+  As: IToken[];
+  stringOrQualifiedName: StringOrQualifiedNameCstNode[];
+  optionalReplicateTo: (OptionalReplicateToCstNode)[];
+  Owned?: IToken[];
+  By?: IToken[];
+};
+
+export interface ResumeRemoteActionCstNode extends CstNode {
+  name: "resumeRemoteAction";
+  children: ResumeRemoteActionCstChildren;
+}
+
+export type ResumeRemoteActionCstChildren = {
+  Resume: IToken[];
+  Remote: IToken[];
+  From: (IToken)[];
+  stringOrIdentifier?: StringOrIdentifierCstNode[];
+  Table: IToken[];
+  StringLiteral: (IToken)[];
+  At?: IToken[];
+  Latest?: IToken[];
+  Backup?: IToken[];
 };
 
 export interface SwitchStatementCstNode extends CstNode {
@@ -3536,6 +3656,11 @@ export interface ICstNodeVisitor<IN, OUT> extends ICstVisitor<IN, OUT> {
   createStatement(children: CreateStatementCstChildren, param?: IN): OUT;
   createViewBody(children: CreateViewBodyCstChildren, param?: IN): OUT;
   createTableBody(children: CreateTableBodyCstChildren, param?: IN): OUT;
+  createRemoteTableBody(children: CreateRemoteTableBodyCstChildren, param?: IN): OUT;
+  replicateToClause(children: ReplicateToClauseCstChildren, param?: IN): OUT;
+  optionalReplicateTo(children: OptionalReplicateToCstChildren, param?: IN): OUT;
+  setReplicationClause(children: SetReplicationClauseCstChildren, param?: IN): OUT;
+  replicationDestinations(children: ReplicationDestinationsCstChildren, param?: IN): OUT;
   tableFormatKind(children: TableFormatKindCstChildren, param?: IN): OUT;
   optionalTableFormat(children: OptionalTableFormatCstChildren, param?: IN): OUT;
   batchClause(children: BatchClauseCstChildren, param?: IN): OUT;
@@ -3626,6 +3751,8 @@ export interface ICstNodeVisitor<IN, OUT> extends ICstVisitor<IN, OUT> {
   checkpointStatement(children: CheckpointStatementCstChildren, param?: IN): OUT;
   snapshotStatement(children: SnapshotStatementCstChildren, param?: IN): OUT;
   backupStatement(children: BackupStatementCstChildren, param?: IN): OUT;
+  restoreTableStatement(children: RestoreTableStatementCstChildren, param?: IN): OUT;
+  resumeRemoteAction(children: ResumeRemoteActionCstChildren, param?: IN): OUT;
   switchStatement(children: SwitchStatementCstChildren, param?: IN): OUT;
   compileViewStatement(children: CompileViewStatementCstChildren, param?: IN): OUT;
   grantStatement(children: GrantStatementCstChildren, param?: IN): OUT;

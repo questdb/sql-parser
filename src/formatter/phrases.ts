@@ -87,6 +87,7 @@ const createOptionPhrases: Phrase[] = clause(
   ["Storage", "Policy"],
   ["With"],
   ["In", "Volume"],
+  ["Replicate", "To"],
   ["Refresh"],
   ["Flush"],
 )
@@ -109,6 +110,7 @@ const alterActionPhrases: Phrase[] = action(
   ["Dedup"],
   ["Deduplicate"],
   ["Resume", "Wal"],
+  ["Resume", "Remote"],
   ["Suspend", "Wal"],
   ["Rebase", "Wal"],
   ["Convert", "Partition"],
@@ -144,7 +146,10 @@ export const clausePhrases: Record<StatementKind, Phrase[]> = {
   select: selectPhrases,
   insert: insertPhrases,
   update: updatePhrases,
-  createTable: [...clause(["Create", "Table"]), ...createOptionPhrases],
+  createTable: [
+    ...clause(["Create", "Table"], ["Create", "Remote", "Table"]),
+    ...createOptionPhrases,
+  ],
   createMaterializedView: [
     ...clause(["Create", "Materialized", "View"]),
     ...createOptionPhrases,

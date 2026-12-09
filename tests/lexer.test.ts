@@ -109,6 +109,32 @@ describe("QuestDB Lexer", () => {
     ])
   })
 
+  it("should tokenize replication destination keywords", () => {
+    const result = tokenize("REPLICATE REPLICATION RESTORE REPLICA")
+
+    expect(result.errors).toHaveLength(0)
+    expect(result.tokens.map((token) => token.tokenType.name)).toEqual([
+      "Replicate",
+      "Replication",
+      "Restore",
+      "Replica",
+    ])
+  })
+
+  it("should tokenize WITHOUT HA and FORGET INSTANCE keywords", () => {
+    const result = tokenize("WITHOUT HA FORGET INSTANCE WITHIN haha")
+
+    expect(result.errors).toHaveLength(0)
+    expect(result.tokens.map((token) => token.tokenType.name)).toEqual([
+      "Without",
+      "Ha",
+      "Forget",
+      "Instance",
+      "Within",
+      "Identifier",
+    ])
+  })
+
   it("should skip whitespace and comments", () => {
     const result = tokenize(`
       -- This is a comment

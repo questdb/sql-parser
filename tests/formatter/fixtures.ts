@@ -121,6 +121,55 @@ export const fixtures: Fixture[] = [
     ].join("\n"),
   },
   {
+    name: "ALTER TABLE SET REPLICATION starts a line",
+    input: "ALTER TABLE trades SET REPLICATION TO (default, archive)",
+    expected: [
+      "ALTER TABLE trades",
+      "SET REPLICATION TO (default, archive)",
+    ].join("\n"),
+  },
+  {
+    name: "REPLICATE TO starts a line in CREATE TABLE",
+    input:
+      "CREATE TABLE audit_log (ts TIMESTAMP, action VARCHAR) TIMESTAMP(ts) PARTITION BY MONTH OWNED BY admin REPLICATE TO (archive)",
+    expected: [
+      "CREATE TABLE audit_log (",
+      "  ts TIMESTAMP,",
+      "  action VARCHAR",
+      ") TIMESTAMP(ts) PARTITION BY MONTH OWNED BY admin",
+      "REPLICATE TO (archive)",
+    ].join("\n"),
+  },
+  {
+    name: "REPLICATE TO starts a line in CREATE MATERIALIZED VIEW",
+    input:
+      "CREATE MATERIALIZED VIEW mv AS (SELECT ts, max(price) FROM trades SAMPLE BY 1h) PARTITION BY DAY REPLICATE TO NONE",
+    expected: [
+      "CREATE MATERIALIZED VIEW mv AS (",
+      "  SELECT ts, max(price)",
+      "  FROM trades",
+      "  SAMPLE BY 1h",
+      ") PARTITION BY DAY",
+      "REPLICATE TO NONE",
+    ].join("\n"),
+  },
+  {
+    name: "STORAGE POLICY starts a line in CREATE REMOTE TABLE",
+    input:
+      "CREATE REMOTE TABLE edge1_sensor FROM edge1 TABLE 'sensor' STORAGE POLICY(TO PARQUET 7d, DROP LOCAL 90d)",
+    expected: [
+      "CREATE REMOTE TABLE edge1_sensor FROM edge1 TABLE 'sensor'",
+      "STORAGE POLICY(TO PARQUET 7d, DROP LOCAL 90d)",
+    ].join("\n"),
+  },
+  {
+    name: "RESTORE TABLE stays on one line",
+    input:
+      "RESTORE TABLE trades FROM archive AT TXN 12345 AS trades_check REPLICATE TO NONE",
+    expected:
+      "RESTORE TABLE trades FROM archive AT TXN 12345 AS trades_check REPLICATE TO NONE",
+  },
+  {
     name: "ALTER TABLE DROP STORAGE POLICY starts a line",
     input: "ALTER TABLE t DROP STORAGE POLICY",
     expected: ["ALTER TABLE t", "DROP STORAGE POLICY"].join("\n"),
@@ -584,6 +633,42 @@ export const fixtures: Fixture[] = [
     name: "implicit SELECT from a table named compact",
     input: "compact WHERE ts > 0 ORDER BY ts",
     expected: ["compact", "WHERE ts > 0", "ORDER BY ts"].join("\n"),
+  },
+  {
+    name: "implicit SELECT from a table named restore",
+    input: "restore WHERE ts > 0 ORDER BY ts",
+    expected: ["restore", "WHERE ts > 0", "ORDER BY ts"].join("\n"),
+  },
+  {
+    name: "implicit SELECT from a table named replication",
+    input: "replication WHERE ts > 0 ORDER BY ts",
+    expected: ["replication", "WHERE ts > 0", "ORDER BY ts"].join("\n"),
+  },
+  {
+    name: "WITHOUT HA stays on the REPLICATE TO line",
+    input:
+      "CREATE TABLE audit_log (ts TIMESTAMP, action VARCHAR) TIMESTAMP(ts) PARTITION BY MONTH REPLICATE TO (archive) WITHOUT HA",
+    expected: [
+      "CREATE TABLE audit_log (",
+      "  ts TIMESTAMP,",
+      "  action VARCHAR",
+      ") TIMESTAMP(ts) PARTITION BY MONTH",
+      "REPLICATE TO (archive) WITHOUT HA",
+    ].join("\n"),
+  },
+  {
+    name: "ALTER TABLE RESUME REMOTE starts a line",
+    input:
+      "ALTER TABLE edge1_sensor RESUME REMOTE FROM edge2 TABLE 'sensor' FROM LATEST",
+    expected: [
+      "ALTER TABLE edge1_sensor",
+      "RESUME REMOTE FROM edge2 TABLE 'sensor' FROM LATEST",
+    ].join("\n"),
+  },
+  {
+    name: "BACKUP FORGET INSTANCE stays on one line",
+    input: "BACKUP FORGET INSTANCE 'replica-3' FROM archive",
+    expected: "BACKUP FORGET INSTANCE 'replica-3' FROM archive",
   },
   {
     name: "implicit SELECT from a table named residual",
